@@ -4,6 +4,7 @@ require_relative 'test_helper'
 
 class NArrayTest < NArrayTestBase
   class BitSubclass < Numo::Bit; end
+  class RObjectSubclass < Numo::RObject; end
 
   def test_inheritance_relationship
     TYPES.each do |dtype|
@@ -2165,6 +2166,19 @@ class NArrayTest < NArrayTestBase
     assert_equal(bits.join, a.to_binary.unpack1('b*'))
     assert_equal(bits[8, 8], a[8..15].to_a)
     assert_raises(Numo::NArray::CastError) { a[8..15].to_binary }
+  end
+
+  def test_robject_rejects_byte_swap
+    a = Numo::RObject[1, 2, 3]
+    b = RObjectSubclass.new(3).allocate
+
+    assert_raises(NoMethodError) { a.swap_byte }
+    assert_raises(NoMethodError) { a.hton }
+    assert_raises(NoMethodError) { b.hton }
+
+    assert_raises(TypeError) { Numo::NArray.instance_method(:swap_byte).bind_call(a) }
+    assert_raises(TypeError) { Numo::NArray.instance_method(:hton).bind_call(a) }
+    assert_raises(TypeError) { Numo::NArray.instance_method(:swap_byte).bind_call(b) }
   end
 
   def test_marshal_load_rejects_a_non_array_shape
