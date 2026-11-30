@@ -439,8 +439,9 @@ static size_t na_index_parse_args(VALUE args, narray_t* na, na_index_arg_t* q, i
     }
     // new dimension
     else if (v == sym_new) {
-      // Past the last dimension, which is how the aref functions below tell
-      // a new axis from a real one.
+      // Past the last dimension with no index array, which is how the aref
+      // functions below find a new axis. A range or true into a 0-d array
+      // matches too, and works as one because it picks the only element.
       na_index_parse_each(v, 1, na->ndim, &q[j]);
       j++;
     }
@@ -525,7 +526,7 @@ static void na_index_aref_nadata(
       na2->base.reduce = rb_funcall(m, '|', 1, na2->base.reduce);
     }
 
-    if (qi_orig_dim >= na1->base.ndim) {
+    if (qi_orig_dim >= na1->base.ndim && q[i].idx == NULL) {
       // new dimension
       newaxis[n_newaxes++] = j;
       SDX_SET_STRIDE(na2->stridx[j], elmsz);
@@ -563,8 +564,7 @@ static void na_index_aref_naview(
 
   for (i = j = 0; i < ndim; i++) {
     stridx_t sdx1;
-    sdx1.stride = 0;
-    sdx1.index = NULL;
+    SDX_SET_STRIDE(sdx1, 0);
     const int qi_orig_dim = q[i].orig_dim;
     if (qi_orig_dim < na1->base.ndim) {
       sdx1 = na1->stridx[qi_orig_dim];
@@ -588,7 +588,7 @@ static void na_index_aref_naview(
       na2->base.reduce = rb_funcall(m, '|', 1, na2->base.reduce);
     }
 
-    if (qi_orig_dim >= na1->base.ndim) {
+    if (qi_orig_dim >= na1->base.ndim && q[i].idx == NULL) {
       // new dimension
       newaxis[n_newaxes++] = j;
       SDX_SET_STRIDE(na2->stridx[j], elmsz);
