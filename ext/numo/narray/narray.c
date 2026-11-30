@@ -1438,6 +1438,15 @@ static VALUE nary_to_binary(VALUE self) {
   len = NUM2SIZET(nary_byte_size(self));
   ptr = na_get_pointer_for_read(self);
   str = rb_usascii_str_new(ptr + offset, len);
+  // The last byte of a Bit array also carries the bits past its end. They hold
+  // uninitialized memory, the input of from_binary, or the base of a view.
+  // Count them on self, the same array that len came from.
+  if (len > 0 && RTEST(rb_obj_is_kind_of(self, numo_cBit))) {
+    GetNArray(self, na);
+    if (na->size % 8 != 0) {
+      RSTRING_PTR(str)[len - 1] &= (char)((1u << (na->size % 8)) - 1);
+    }
+  }
   RB_GC_GUARD(self);
   return str;
 }
