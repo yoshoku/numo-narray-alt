@@ -439,9 +439,9 @@ static size_t na_index_parse_args(VALUE args, narray_t* na, na_index_arg_t* q, i
     }
     // new dimension
     else if (v == sym_new) {
-      // Past the last dimension with no index array, which is how the aref
-      // functions below find a new axis. A range or true into a 0-d array
-      // matches too, and works as one because it picks the only element.
+      // The aref functions below take an axis past the last dimension with no
+      // index array as a new axis. On a 0-d array a range or true is one too,
+      // which works because it picks the only element.
       na_index_parse_each(v, 1, na->ndim, &q[j]);
       j++;
     }
