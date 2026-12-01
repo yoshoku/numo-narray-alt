@@ -2258,6 +2258,21 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_to_binary_clears_the_bits_past_the_end_of_a_bit_array
+    assert_equal([255, 15], Numo::Bit.new(12).fill(1).to_binary.bytes)
+    assert_equal([13], Numo::Bit.cast([1, 0, 1, 1, 0]).to_binary.bytes)
+    assert_equal([255, 15], Numo::Bit.from_binary("\xFF\xFF".b, [12]).to_binary.bytes)
+    assert_equal([31], BitSubclass.new(5).fill(1).to_binary.bytes)
+
+    a = Numo::Bit.new(24).fill(1)
+    assert_equal([15], a[0..3].to_binary.bytes)
+    assert_equal([15], a[4..7].to_binary.bytes)
+    assert_equal([255, 15], a[0..11].to_binary.bytes)
+    assert_equal([255], a[0..7].to_binary.bytes)
+    assert_equal([255, 255, 255], a.to_binary.bytes)
+    assert_equal([1, [4], 0, "\x0F"], a[0..3].marshal_dump)
+  end
+
   def test_to_binary_of_a_bit_subclass_view_with_an_offset
     bits = Array.new(32) { |i| (i % 3).zero? ? 1 : 0 }
     a = BitSubclass.new(32).store(Numo::Bit.cast(bits))
