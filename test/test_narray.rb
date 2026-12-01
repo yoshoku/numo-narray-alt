@@ -931,6 +931,29 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_index_array_on_a_zero_dimensional_array
+    [Numo::DFloat, Numo::Int32, Numo::RObject, Numo::Bit].each do |dtype|
+      [dtype.cast(1), dtype[0, 0, 1][2, false]].each do |a|
+        assert_equal(dtype[1, 1, 1], a[Numo::Int32[0, 0, -1]])
+        assert_equal(dtype[1, 1, 1], a.view[Numo::Int32[0, 0, -1]])
+        assert_equal(dtype[1, 1, 1], a[[0, 0, -1]])
+        assert_equal(dtype[1, 1, 1], a.slice(Numo::Int32[0, 0, -1]))
+        assert_raises(IndexError) { a[Numo::Int32[1]] }
+      end
+    end
+  end
+
+  def test_index_array_assignment_on_a_zero_dimensional_array
+    indices = [Numo::Int32[0, 0, 0], [0, 0, 0]]
+    [Numo::DFloat, Numo::Int32, Numo::RObject, Numo::Bit].each do |dtype|
+      indices.each do |index|
+        b = dtype.zeros(3)
+        b[1, false][index] = 1
+        assert_equal(dtype[0, 1, 0], b)
+      end
+    end
+  end
+
   def test_nearly_eq # rubocop:disable Metrics/AbcSize
     a = Numo::SFloat[1.0, 1.0, 1.0, 1.0]
     b = Numo::SFloat[1.0 + 1e-7, 1.0 - 1e-7, 1.0 + 1e-6, 1.0 - 1e-6]
