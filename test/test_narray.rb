@@ -2277,6 +2277,7 @@ class NArrayTest < NArrayTestBase
     assert_equal([255, 15], Numo::Bit.new(12).fill(1).to_binary.bytes)
     assert_equal([13], Numo::Bit.cast([1, 0, 1, 1, 0]).to_binary.bytes)
     assert_equal([255, 15], Numo::Bit.from_binary("\xFF\xFF".b, [12]).to_binary.bytes)
+    assert_equal([31], BitSubclass.new(5).fill(1).to_binary.bytes)
 
     a = Numo::Bit.new(24).fill(1)
     assert_equal([15], a[0..3].to_binary.bytes)
