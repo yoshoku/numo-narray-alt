@@ -11,6 +11,22 @@ static inline void na_bincount_check_item(size_t x, size_t n) {
   }
 }
 
+/* The loop does not call the iterator when the weight has an empty outer axis,
+   so this is checked before it too. The iterator keeps its own check, as Ruby
+   code can reshape the weight in between. */
+static inline void na_bincount_check_weight(VALUE self, VALUE weight) {
+  narray_t* na_self;
+  narray_t* na_weight;
+  GetNArray(self, na_self);
+  GetNArray(weight, na_weight);
+  if (na_self->ndim == 0 || na_weight->ndim == 0) {
+    return;
+  }
+  if (na_self->shape[na_self->ndim - 1] != na_weight->shape[na_weight->ndim - 1]) {
+    rb_raise(nary_eShapeError, "size mismatch along last axis between self and weight");
+  }
+}
+
 #define DEF_BINCOUNT_FUNCS(tDType, tNAryClass)                                                 \
   static void iter_##tDType##_bincount_32(na_loop_t* const lp) {                               \
     char* p1;                                                                                  \
@@ -132,6 +148,7 @@ static inline void na_bincount_check_item(size_t x, size_t n) {
     ndfunc_t ndf = {                                                                           \
       iter_##tDType##_bincount_sf, NO_LOOP | NDF_STRIDE_LOOP, 2, 1, ain, aout                  \
     };                                                                                         \
+    na_bincount_check_weight(self, weight);                                                    \
     return na_ndloop(&ndf, 2, self, weight);                                                   \
   }                                                                                            \
                                                                                                \
@@ -173,6 +190,7 @@ static inline void na_bincount_check_item(size_t x, size_t n) {
     ndfunc_t ndf = {                                                                           \
       iter_##tDType##_bincount_df, NO_LOOP | NDF_STRIDE_LOOP, 2, 1, ain, aout                  \
     };                                                                                         \
+    na_bincount_check_weight(self, weight);                                                    \
     return na_ndloop(&ndf, 2, self, weight);                                                   \
   }
 
