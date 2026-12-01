@@ -1013,6 +1013,23 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
   }
 }
 
+// The copy loops below and loop_narray run their body once before they check
+// any count, so they must not start on an empty axis.
+static int ndloop_has_empty_axis(const size_t* n, int ndim) {
+  int i;
+  for (i = 0; i < ndim; i++) {
+    if (n[i] == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+// A contiguous empty last axis is folded into elmsz, which is then 0.
+static int ndloop_buffer_is_empty(const na_buffer_copy_t* lp) {
+  return lp->elmsz == 0 || ndloop_has_empty_axis(lp->n, lp->ndim);
+}
+
 static void ndloop_copy_to_buffer(na_buffer_copy_t* lp) {
   size_t* c;
   char *src, *buf;
@@ -1029,6 +1046,9 @@ static void ndloop_copy_to_buffer(na_buffer_copy_t* lp) {
     buf = lp->buf_ptr;
     memcpy(buf, src, elmsz);
     DBG(for (j = 0; j < elmsz / 8; j++) { printf("%g,", ((double*)(buf))[j]); });
+    goto loop_end;
+  }
+  if (ndloop_buffer_is_empty(lp)) {
     goto loop_end;
   }
   // initialize loop counter
@@ -1077,6 +1097,9 @@ static void ndloop_copy_from_buffer(na_buffer_copy_t* lp) {
     buf = lp->buf_ptr;
     memcpy(src, buf, elmsz);
     DBG(for (j = 0; j < elmsz / 8; j++) { printf("%g,", ((double*)(src))[j]); });
+    goto loop_end;
+  }
+  if (ndloop_buffer_is_empty(lp)) {
     goto loop_end;
   }
   // initialize loop counter
@@ -1241,6 +1264,12 @@ static void loop_narray(ndfunc_t* nf, na_md_loop_t* lp) {
         ndloop_copy_from_buffer(lp->xargs[j].bufcp);
       }
     }
+    return;
+  }
+
+  // An iterator without NDF_HAS_LOOP does not check a count, so on an empty
+  // axis it would touch an element that does not exist.
+  if (!NDF_TEST(nf, NDF_HAS_LOOP) && ndloop_has_empty_axis(lp->n, nd)) {
     return;
   }
 
