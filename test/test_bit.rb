@@ -220,14 +220,16 @@ class NArrayBitTest < NArrayTestBase
   end
 
   def test_stats_of_a_view_copied_to_a_buffer
-    a = (Numo::Int32.new(4, 6, 5).seq % 3).eq(0)
+    a = (Numo::Int32.new(4, 6, 5).seq % 7).lt(2)
     cases = [
       [a.transpose, {}],
       [a[1..2, 1..3, true], {}],
       [a[[3, 0, 1], true, true], {}],
       [a[0, 0, [0, 3]], {}],
       [a, { axis: [0, 2] }],
-      [a.reshape(1, 120), {}]
+      [a.reshape(1, 120), {}],
+      [a.reverse(0, 2), {}],
+      [a.transpose, { axis: [0, 2] }]
     ]
     stats = %i[mean var stddev rms]
     cases.each_with_index do |(v, kw), i|
