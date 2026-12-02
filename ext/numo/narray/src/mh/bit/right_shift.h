@@ -30,7 +30,7 @@
       }                                                                                        \
       if (is_aligned_step(s1, sizeof(tDType)) && is_aligned_step(s2, sizeof(tDType)) &&        \
           is_aligned_step(s3, sizeof(tDType))) {                                               \
-        if (s2 == 0) {                                                                         \
+        if (s2 == 0 && n > 0) {                                                                \
           const tDType v2 = *(tDType*)p2;                                                      \
           if (s1 == sizeof(tDType) && s3 == sizeof(tDType)) {                                  \
             if (p1 == p3) {                                                                    \
@@ -108,7 +108,7 @@
     INIT_PTR(lp, 0, p1, s1);                                                                   \
     INIT_PTR(lp, 1, p2, s2);                                                                   \
     INIT_PTR(lp, 2, p3, s3);                                                                   \
-    if (s2 == 0) {                                                                             \
+    if (s2 == 0 && n > 0) {                                                                    \
       const tDType v2 = *(tDType*)p2;                                                          \
       if (s1 == sizeof(tDType) && s3 == sizeof(tDType)) {                                      \
         if (p1 == p3) {                                                                        \
@@ -174,7 +174,7 @@
     INIT_PTR(lp, 0, p1, s1);                                                                   \
     INIT_PTR(lp, 1, p2, s2);                                                                   \
     INIT_PTR(lp, 2, p3, s3);                                                                   \
-    if (s2 == 0) {                                                                             \
+    if (s2 == 0 && n > 0) {                                                                    \
       const robject v2 = *(robject*)p2;                                                        \
       if (s1 == sizeof(robject) && s3 == sizeof(robject)) {                                    \
         if (p1 == p3) {                                                                        \
