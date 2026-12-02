@@ -43,7 +43,7 @@
       if (is_aligned_step(s1, sizeof(tDType)) && is_aligned_step(s2, sizeof(tDType)) &&        \
           is_aligned_step(s3, sizeof(tDType))) {                                               \
         if (s2 == 0) {                                                                         \
-          if ((*(tDType*)p2) == 0) {                                                           \
+          if (n > 0 && (*(tDType*)p2) == 0) {                                                  \
             lp->err_type = rb_eZeroDivError;                                                   \
             return;                                                                            \
           }                                                                                    \
@@ -67,7 +67,7 @@
   static void iter_##tDType##_div(na_loop_t* const lp) {                                       \
     ITER_BINARY_INIT_VARS()                                                                    \
     if (s2 == 0) {                                                                             \
-      if ((*(tDType*)p2) == 0) {                                                               \
+      if (n > 0 && (*(tDType*)p2) == 0) {                                                      \
         lp->err_type = rb_eZeroDivError;                                                       \
         return;                                                                                \
       }                                                                                        \
@@ -87,7 +87,7 @@
   static void iter_robject_div(na_loop_t* const lp) {                                          \
     ITER_BINARY_INIT_VARS()                                                                    \
     if (s2 == 0) {                                                                             \
-      if ((*(robject*)p2) == 0) {                                                              \
+      if (n > 0 && (*(robject*)p2) == 0) {                                                     \
         lp->err_type = rb_eZeroDivError;                                                       \
         return;                                                                                \
       }                                                                                        \
