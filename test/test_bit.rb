@@ -219,6 +219,29 @@ class NArrayBitTest < NArrayTestBase
     assert_in_delta(0.7071068, m_rms[1])
   end
 
+  def test_stats_of_a_view_copied_to_a_buffer
+    a = (Numo::Int32.new(4, 6, 5).seq % 3).eq(0)
+    cases = [
+      [a.transpose, {}],
+      [a[1..2, 1..3, true], {}],
+      [a[[3, 0, 1], true, true], {}],
+      [a[0, 0, [0, 3]], {}],
+      [a, { axis: [0, 2] }],
+      [a.reshape(1, 120), {}]
+    ]
+    stats = %i[mean var stddev rms]
+    cases.each_with_index do |(v, kw), i|
+      d = Numo::DFloat.cast(v.copy)
+      stats.each do |m|
+        expected = Numo::DFloat.cast(d.public_send(m, **kw))
+        actual = Numo::DFloat.cast(v.public_send(m, **kw))
+        assert_equal(expected.shape, actual.shape, "#{m} of case #{i}")
+        assert_operator((expected - actual).abs.max, :<, 1e-12, "#{m} of case #{i}")
+      end
+    end
+    assert_in_delta(1.0, Numo::Bit.new(1000, 1000).fill(1).transpose.mean)
+  end
+
   def test_fill_of_a_view_past_the_first_word
     a = Numo::Bit.new(4, 11).fill(0)
     a[[0, 3], true].fill(1)
