@@ -2635,7 +2635,7 @@ class NArrayTest < NArrayTestBase
     end
   end
 
-  def test_division_and_shift_of_empty_integer_arrays
+  def test_division_and_shift_of_empty_arrays
     ops = %i[/ % << >>]
     [*INTEGER_TYPES, *UNSIGNED_INTEGER_TYPES, Numo::RObject].each do |dtype|
       ops.each do |op|
@@ -2651,6 +2651,8 @@ class NArrayTest < NArrayTestBase
       assert_raises(ZeroDivisionError) { dtype[7, 8, 9] / 0 }
       assert_raises(ZeroDivisionError) { dtype[7, 8, 9] % 0 }
     end
+    assert_equal(0, (Numo::RObject[] / false).size)
+    assert_equal(0, (Numo::RObject[] % false).size)
   end
 
   def test_cast_error_on_invalid_conversion
