@@ -2702,6 +2702,24 @@ class NArrayTest < NArrayTestBase
     assert_equal(0, (Numo::RObject[] % false).size)
   end
 
+  def test_division_of_the_minimum_integer_by_minus_one
+    INTEGER_TYPES.each do |dtype|
+      min = dtype::MIN
+      a = dtype[min, 6]
+      assert_equal(dtype[min, -6], a / -1)
+      assert_equal(dtype[0, 0], a % -1)
+      assert_equal([dtype[min, -6], dtype[0, 0]], a.divmod(-1))
+      assert_equal(dtype[min, 3], a / dtype[-1, 2])
+      assert_equal(dtype[0, 0], a % dtype[-1, 2])
+      assert_equal(dtype[[min, min], [-6, -6]], dtype[[min, 6], [min, 6]].transpose / -1)
+      assert_equal(dtype[min / 2, 3], a / 2)
+      assert_equal(dtype[-2, 0], a % 3)
+      assert_equal([dtype[-(min.abs / 3), 2], dtype[-2, 0]], a.divmod(3))
+      assert_equal(dtype[min, -6], a.inplace / -1)
+      assert_equal(dtype[min, -6], a)
+    end
+  end
+
   def test_cast_error_on_invalid_conversion
     a = Numo::DFloat[1.5, 2.5, 3.5]
     assert_raises(Numo::NArray::CastError) { a.store(Numo::DComplex[1 + 2i, 3 + 4i, 5 + 6i]) }
