@@ -29,6 +29,7 @@ typedef struct NA_BUFFER_COPY {
   char* buf_ptr;
   na_loop_iter_t* src_iter;
   na_loop_iter_t* buf_iter;
+  bool is_bit;
 } na_buffer_copy_t;
 
 typedef struct NA_LOOP_XARGS {
@@ -186,6 +187,7 @@ static void print_ndloop(na_md_loop_t* lp) {
     if (lp->xargs[j].bufcp) {
       printf("  xargs[%d].bufcp->ndim = %d\n", j, lp->xargs[j].bufcp->ndim);
       printf("  xargs[%d].bufcp->elmsz = %" SZF "d\n", j, lp->xargs[j].bufcp->elmsz);
+      printf("  xargs[%d].bufcp->is_bit = %d\n", j, lp->xargs[j].bufcp->is_bit);
       printf("  xargs[%d].bufcp->n = 0x%" SZF "x\n", j, (size_t)lp->xargs[j].bufcp->n);
       printf(
         "  xargs[%d].bufcp->src_ptr = 0x%" SZF "x\n", j, (size_t)lp->xargs[j].bufcp->src_ptr
@@ -889,6 +891,47 @@ skip_ud:
   }
 }
 
+static void ndloop_copy_bits(na_buffer_copy_t* lp, bool to_buffer) {
+  int i;
+  int nd = lp->ndim;
+  size_t* c;
+  size_t k, t, pos;
+  size_t total = 1;
+  size_t buf_pos = 0;
+  BIT_DIGIT x;
+
+  for (i = 0; i < nd; i++) {
+    total *= lp->n[i];
+  }
+  c = ALLOCA_N(size_t, nd + 1);
+  for (i = 0; i <= nd; i++) c[i] = 0;
+  for (t = 0; t < total; t++) {
+    pos = LITER_SRC(lp, 0).pos;
+    for (i = 0; i < nd; i++) {
+      if (LITER_SRC(lp, i).idx) {
+        pos += LITER_SRC(lp, i).idx[c[i]];
+      } else {
+        pos += LITER_SRC(lp, i).step * c[i];
+      }
+    }
+    for (k = 0; k < lp->elmsz; k++) {
+      if (to_buffer) {
+        LOAD_BIT(lp->src_ptr, pos + k, x);
+        STORE_BIT(lp->buf_ptr, buf_pos + k, x);
+      } else {
+        LOAD_BIT(lp->buf_ptr, buf_pos + k, x);
+        STORE_BIT(lp->src_ptr, pos + k, x);
+      }
+    }
+    buf_pos += lp->elmsz;
+    for (i = nd; i > 0;) {
+      i--;
+      if (++c[i] < lp->n[i]) break;
+      c[i] = 0;
+    }
+  }
+}
+
 static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
   unsigned int f;
   int i, j;
@@ -976,7 +1019,14 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       LBUFCP(lp, j)->buf_iter = buf_iter;
       LARG(lp, j).iter = buf_iter;
       LBUFCP(lp, j)->src_ptr = LARG(lp, j).ptr;
-      LARG(lp, j).ptr = LBUFCP(lp, j)->buf_ptr = xmalloc(sz);
+      // The positions and sizes of a Bit array count bits, not bytes.
+      LBUFCP(lp, j)->is_bit = RTEST(rb_obj_is_kind_of(LARG(lp, j).value, numo_cBit));
+      if (LBUFCP(lp, j)->is_bit) {
+        LBUFCP(lp, j)->buf_ptr = (char*)ALLOC_N(BIT_DIGIT, (sz + NB - 1) / NB);
+      } else {
+        LBUFCP(lp, j)->buf_ptr = xmalloc(sz);
+      }
+      LARG(lp, j).ptr = LBUFCP(lp, j)->buf_ptr;
     }
   }
 
@@ -1039,6 +1089,10 @@ static void ndloop_copy_to_buffer(na_buffer_copy_t* lp) {
   size_t buf_pos = 0;
   DBG(size_t j);
 
+  if (lp->is_bit) {
+    ndloop_copy_bits(lp, true);
+    return;
+  }
   DBG(printf("<to buf> ["));
   // zero-dimension
   if (nd == 0) {
@@ -1090,6 +1144,10 @@ static void ndloop_copy_from_buffer(na_buffer_copy_t* lp) {
   size_t buf_pos = 0;
   DBG(size_t j);
 
+  if (lp->is_bit) {
+    ndloop_copy_bits(lp, false);
+    return;
+  }
   DBG(printf("<from buf> ["));
   // zero-dimension
   if (nd == 0) {
