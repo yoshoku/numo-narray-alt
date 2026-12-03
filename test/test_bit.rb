@@ -225,6 +225,7 @@ class NArrayBitTest < NArrayTestBase
       [a.transpose, {}],
       [a[1..2, 1..3, true], {}],
       [a[[3, 0, 1], true, true], {}],
+      [a[[3, 0, 1], true, true], { axis: [0, 2] }],
       [a[0, 0, [0, 3]], {}],
       [a, { axis: [0, 2] }],
       [a.reshape(1, 120), {}],
