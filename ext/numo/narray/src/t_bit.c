@@ -2641,7 +2641,8 @@ static void iter_bit_all_p(na_loop_t* const lp) {
 
 /*
   Return true if all of bits are one (true).
-  If argument is supplied, return Bit-array reduced along the axes.
+  If argument is supplied, or a reduce mark such as [:sum, true] leaves an axis,
+  return Bit-array reduced along the axes.
   @overload all?(axis:nil, keepdims:false)
     @param [Integer,Array,Range] axis (keyword) axes to be reduced.
     @param [TrueClass] keepdims (keyword) If true, the reduced axes are left in the result array
@@ -2661,19 +2662,11 @@ static VALUE bit_all_p(int argc, VALUE* argv, VALUE self) {
   }
   reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, 0);
   v = na_ndloop(&ndf, 3, self, reduce, INT2FIX(1));
-  if (argc > 0) {
+  GetNArray(v, na);
+  if (argc > 0 || na->ndim > 0) {
     return v;
   }
-  v = bit_extract(v);
-  switch (v) {
-  case INT2FIX(0):
-    return Qfalse;
-  case INT2FIX(1):
-    return Qtrue;
-  default:
-    rb_bug("unexpected result");
-    return v;
-  }
+  return (bit_extract(v) == INT2FIX(1)) ? Qtrue : Qfalse;
 }
 
 static void iter_bit_any_p(na_loop_t* const lp) {
@@ -2769,7 +2762,8 @@ static void iter_bit_any_p(na_loop_t* const lp) {
 /*
 
   Return true if any of bits is one (true).
-  If argument is supplied, return Bit-array reduced along the axes.
+  If argument is supplied, or a reduce mark such as [:sum, true] leaves an axis,
+  return Bit-array reduced along the axes.
   @overload any?(axis:nil, keepdims:false)
     @param [Integer,Array,Range] axis (keyword) axes to be reduced.
     @param [TrueClass] keepdims (keyword) If true, the reduced axes are left in the result array
@@ -2789,19 +2783,11 @@ static VALUE bit_any_p(int argc, VALUE* argv, VALUE self) {
   }
   reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, 0);
   v = na_ndloop(&ndf, 3, self, reduce, INT2FIX(0));
-  if (argc > 0) {
+  GetNArray(v, na);
+  if (argc > 0 || na->ndim > 0) {
     return v;
   }
-  v = bit_extract(v);
-  switch (v) {
-  case INT2FIX(0):
-    return Qfalse;
-  case INT2FIX(1):
-    return Qtrue;
-  default:
-    rb_bug("unexpected result");
-    return v;
-  }
+  return (bit_extract(v) == INT2FIX(1)) ? Qtrue : Qfalse;
 }
 
 static VALUE bit_none_p(int argc, VALUE* argv, VALUE self) {
