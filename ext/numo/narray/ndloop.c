@@ -187,6 +187,7 @@ static void print_ndloop(na_md_loop_t* lp) {
     if (lp->xargs[j].bufcp) {
       printf("  xargs[%d].bufcp->ndim = %d\n", j, lp->xargs[j].bufcp->ndim);
       printf("  xargs[%d].bufcp->elmsz = %" SZF "d\n", j, lp->xargs[j].bufcp->elmsz);
+      printf("  xargs[%d].bufcp->is_bit = %d\n", j, lp->xargs[j].bufcp->is_bit);
       printf("  xargs[%d].bufcp->n = 0x%" SZF "x\n", j, (size_t)lp->xargs[j].bufcp->n);
       printf(
         "  xargs[%d].bufcp->src_ptr = 0x%" SZF "x\n", j, (size_t)lp->xargs[j].bufcp->src_ptr
