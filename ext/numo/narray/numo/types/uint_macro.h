@@ -1,5 +1,13 @@
 #include "xint_macro.h"
 
+#define m_div(x, y) ((x) / (y))
+#define m_mod(x, y) ((x) % (y))
+#define m_divmod(x, y, a, b)                                                                   \
+  {                                                                                            \
+    a = (x) / (y);                                                                             \
+    b = m_mod(x, y);                                                                           \
+  }
+
 #define m_abs(x) (x)
 #define m_sign(x) (((x) == 0) ? 0 : 1)
 

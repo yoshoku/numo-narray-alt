@@ -1,5 +1,21 @@
 #include "xint_macro.h"
 
+// The minimum divided by -1 overflows, and x86 raises SIGFPE for it.
+// Give the wrapped quotient, the same value as the minimum times -1.
+static inline dtype m_div(dtype x, dtype y) {
+  return (y == -1 && x == DATA_MIN) ? x : x / y;
+}
+
+static inline dtype m_mod(dtype x, dtype y) {
+  return (y == -1 && x == DATA_MIN) ? 0 : x % y;
+}
+
+#define m_divmod(x, y, a, b)                                                                   \
+  {                                                                                            \
+    a = m_div(x, y);                                                                           \
+    b = m_mod(x, y);                                                                           \
+  }
+
 #define m_sign(x) (((x) == 0) ? 0 : (((x) > 0) ? 1 : -1))
 
 static inline dtype m_abs(dtype x) {
