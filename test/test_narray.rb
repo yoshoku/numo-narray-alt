@@ -1309,6 +1309,14 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_poly_with_an_empty_operand
+    TYPES.each do |dtype|
+      assert_equal([0], dtype[].poly(1, 2).shape)
+      assert_equal(0, dtype.new(0, 2).poly(1, 2).size)
+      assert_equal(0, dtype.new(2, 1).seq.poly(dtype.new(0)).size)
+    end
+  end
+
   def test_isnan
     [Numo::DFloat, Numo::SFloat, Numo::RObject].each do |dtype|
       actual = dtype[1.0, Float::NAN, 2.0, Float::NAN, 3.0].isnan
@@ -1394,6 +1402,20 @@ class NArrayTest < NArrayTestBase
       actual = x.bincount(w)
       assert_kind_of(Numo::SFloat, actual)
       assert_equal(Numo::SFloat[0.3, 0.7, 1.1], actual)
+    end
+  end
+
+  def test_bincount_with_weights_of_an_empty_outer_axis
+    (INTEGER_TYPES + UNSIGNED_INTEGER_TYPES).each do |dtype|
+      x = dtype[0, 1, 2]
+
+      [Numo::DFloat, Numo::SFloat].each do |wtype|
+        actual = x.bincount(wtype.new(0, 3))
+
+        assert_kind_of(wtype, actual)
+        assert_equal([0, 3], actual.shape)
+        assert_raises(Numo::NArray::ShapeError) { x.bincount(wtype.new(0, 5)) }
+      end
     end
   end
 
@@ -1693,6 +1715,29 @@ class NArrayTest < NArrayTestBase
       assert_equal(dtype[[0, 0, 1], [0, 0, 0], [0, 0, 0]], dtype.new(3, 3).eye(1, 2))
       assert_equal(dtype[[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype.new(3, 3).eye(1, -1))
       assert_equal(dtype[[0, 0, 0], [0, 0, 0], [1, 0, 0]], dtype.new(3, 3).eye(1, -2))
+    end
+  end
+
+  def test_eye_on_an_array_with_an_empty_axis
+    shapes = [[0, 2, 2], [2, 0, 3, 3]]
+    TYPES.each do |dtype|
+      shapes.each do |shape|
+        a = dtype.new(*shape)
+
+        assert_same(a, a.eye)
+        assert_equal(shape, a.shape)
+      end
+
+      a = dtype.new(2, 3, 3).seq
+      b = a.copy
+      a[1...1, true, true].eye
+      a[[], true, true].eye
+      a[true, [], true].eye
+      a[0, [], true].eye
+
+      assert_equal(b, a)
+      err = assert_raises(RuntimeError) { dtype.new(0, 2, 2).freeze.eye }
+      assert_match(/frozen/, err.message)
     end
   end
 
