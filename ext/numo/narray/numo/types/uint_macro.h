@@ -4,7 +4,7 @@
 #define m_mod(x, y) ((x) % (y))
 #define m_divmod(x, y, a, b)                                                                   \
   {                                                                                            \
-    a = (x) / (y);                                                                             \
+    a = m_div(x, y);                                                                           \
     b = m_mod(x, y);                                                                           \
   }
 
