@@ -2702,6 +2702,26 @@ class NArrayTest < NArrayTestBase
     assert_equal(0, (Numo::RObject[] % false).size)
   end
 
+  def test_robject_divmod_checks_what_divmod_returns
+    with_divmod = lambda do |result|
+      o = Object.new
+      o.define_singleton_method(:divmod) { |_| result }
+      o
+    end
+    [12_345, 'ab', nil, [], [1]].each do |result|
+      e = assert_raises(TypeError) { Numo::RObject[with_divmod.call(result)].divmod(3) }
+      assert_equal('divmod must return an Array of quotient and remainder', e.message)
+    end
+    good = with_divmod.call([7, 8])
+    assert_raises(TypeError) { Numo::RObject[good, with_divmod.call([1]), good].divmod(3) }
+    expected = [Numo::RObject[7], Numo::RObject[8]]
+    assert_equal(expected, Numo::RObject[good].divmod(3))
+    assert_equal(expected, Numo::RObject[with_divmod.call([7, 8, 9])].divmod(3))
+    pair = Object.new
+    pair.define_singleton_method(:to_ary) { [7, 8] }
+    assert_equal(expected, Numo::RObject[with_divmod.call(pair)].divmod(3))
+  end
+
   def test_cast_error_on_invalid_conversion
     a = Numo::DFloat[1.5, 2.5, 3.5]
     assert_raises(Numo::NArray::CastError) { a.store(Numo::DComplex[1 + 2i, 3 + 4i, 5 + 6i]) }
