@@ -162,6 +162,24 @@ class NArrayBitTest < NArrayTestBase
     )
   end
 
+  def test_all_and_any_with_a_reduce_mark
+    b = Numo::Bit[[1, 1, 0], [1, 0, 0]]
+    assert_equal(Numo::Bit[1, 0, 0], b[:sum, true].all?)
+    assert_equal(Numo::Bit[1, 1, 0], b[:sum, true].any?)
+    assert_equal(Numo::Bit[0, 0, 1], b[:sum, true].none?)
+    assert_equal(Numo::Bit[1, 0, 0], b.transpose[true, :sum].all?)
+    assert_equal(Numo::Bit[[1, 0, 0]], b[:sum, true].all?(keepdims: true))
+    assert_instance_of(Numo::Bit, Numo::Bit[[1], [0]][:sum, true].all?)
+    assert_equal(Numo::Bit[0], Numo::Bit[[1], [0]][:sum, true].all?)
+    assert_instance_of(Numo::Bit, b.all?(axis: [0, 1]))
+    assert_instance_of(Numo::Bit, b.any?(axis: [0, 1]))
+    assert_same(false, b[:sum, :sum].all?)
+    assert_same(true, b[:sum, :sum].any?)
+    assert_same(true, Numo::Bit[[1, 1], [1, 1]][:sum, :sum].all?)
+    assert_same(false, Numo::Bit[[0, 0], [0, 0]][:sum, :sum].any?)
+    assert_same(true, Numo::Bit[[0, 0], [0, 0]][:sum, :sum].none?)
+  end
+
   def test_mean
     m = Numo::Bit[[0, 1, 0, 1], [1, 0, 0, 1]]
     assert_in_delta(0.5, m.mean)
