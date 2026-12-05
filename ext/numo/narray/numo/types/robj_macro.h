@@ -20,9 +20,12 @@
 #define m_mod(x, y) rb_funcall(x, '%', 1, y)
 #define m_divmod(x, y, a, b)                                                                   \
   {                                                                                            \
-    x = rb_funcall(x, id_divmod, 1, y);                                                        \
-    a = RARRAY_PTR(x)[0];                                                                      \
-    b = RARRAY_PTR(x)[1];                                                                      \
+    x = rb_check_array_type(rb_funcall(x, id_divmod, 1, y));                                   \
+    if (NIL_P(x) || RARRAY_LEN(x) < 2) {                                                       \
+      rb_raise(rb_eTypeError, "divmod must return an Array of quotient and remainder");        \
+    }                                                                                          \
+    a = RARRAY_AREF(x, 0);                                                                     \
+    b = RARRAY_AREF(x, 1);                                                                     \
   }
 #define m_pow(x, y) rb_funcall(x, id_pow, 1, y)
 #define m_pow_int(x, y) rb_funcall(x, id_pow, 1, y)
