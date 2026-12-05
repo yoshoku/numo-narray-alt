@@ -2647,7 +2647,7 @@ static void iter_bit_all_p(na_loop_t* const lp) {
     @param [Integer,Array,Range] axis (keyword) axes to be reduced.
     @param [TrueClass] keepdims (keyword) If true, the reduced axes are left in the result array
     as dimensions with size one.
-    @return [Numo::Bit] .
+    @return [Boolean,Numo::Bit] .
 */
 static VALUE bit_all_p(int argc, VALUE* argv, VALUE self) {
   VALUE v, reduce;
@@ -2768,7 +2768,7 @@ static void iter_bit_any_p(na_loop_t* const lp) {
     @param [Integer,Array,Range] axis (keyword) axes to be reduced.
     @param [TrueClass] keepdims (keyword) If true, the reduced axes are left in the result array
     as dimensions with size one.
-    @return [Numo::Bit] .
+    @return [Boolean,Numo::Bit] .
 */
 static VALUE bit_any_p(int argc, VALUE* argv, VALUE self) {
   VALUE v, reduce;
