@@ -1,4 +1,9 @@
-## [[0.11.3](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.2...v0.11.3)] - 2026-xx-xx
+## [[0.11.4](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.3...v0.11.4)] - 2026-12-06
+
+This is a maintenance release for the 0.11 series that backports the fixes in
+[v0.12.1](https://github.com/yoshoku/numo-narray-alt/compare/v0.12.0...v0.12.1).
+
+## [[0.11.3](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.2...v0.11.3)] - 2026-10-20
 
 This is a maintenance release for the 0.11 series that backports the fixes in
 [v0.12.0](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.2...v0.12.0),
