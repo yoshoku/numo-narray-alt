@@ -1,3 +1,30 @@
+## [[0.12.1](https://github.com/yoshoku/numo-narray-alt/compare/v0.12.0...v0.12.1)] - 2026-12-06
+
+- fixed a SEGV from `Numo::RObject#hton`, which stayed reachable as an alias of the undefined `#swap_byte`
+  and swapped the bytes of object references: [#41](https://github.com/yoshoku/numo-narray-alt/pull/41)
+- fixed an assertion failure in `#to_a` on debug builds of Ruby, which read an element of an empty array:
+  [#42](https://github.com/yoshoku/numo-narray-alt/pull/42)
+- fixed a double free from `#free` on arrays backed by a frozen String, such as those made by `from_binary`,
+  `store_binary` and `Marshal.load`: [#43](https://github.com/yoshoku/numo-narray-alt/pull/43)
+- fixed out-of-bounds reads and wrong values when storing a Ruby Array of NArrays whose rows have an outer
+  axis of length 1 or are empty: [#44](https://github.com/yoshoku/numo-narray-alt/pull/44)
+- fixed `#median` of float types to drop NaN again, a regression since v0.10.0;
+  e.g. `Numo::DFloat[3, Float::NAN, 1, 2].median` returned 2.5: [#45](https://github.com/yoshoku/numo-narray-alt/pull/45)
+- fixed out-of-bounds reads and writes when indexing a zero-dimensional array with an index array:
+  [#47](https://github.com/yoshoku/numo-narray-alt/pull/47)
+- fixed `Numo::Bit#to_binary` returning uninitialized memory or elements of the base array in the bits past
+  the end of its last byte, which also reached `#marshal_dump` and `#to_string`:
+  [#48](https://github.com/yoshoku/numo-narray-alt/pull/48)
+- fixed crashes in `#eye`, `#poly` and `#bincount` with weights when an axis is empty:
+  [#49](https://github.com/yoshoku/numo-narray-alt/pull/49)
+- fixed out-of-bounds reads in `Numo::Bit#mean`, `#var`, `#stddev` and `#rms` on index views, non-contiguous
+  views and arrays with an axis of length 1: [#50](https://github.com/yoshoku/numo-narray-alt/pull/50)
+- fixed crashes in integer and `Numo::RObject` `/`, `%`, `<<` and `>>` on empty arrays:
+  [#51](https://github.com/yoshoku/numo-narray-alt/pull/51)
+  - an empty integer array divided by 0 now returns an empty array instead of raising `ZeroDivisionError`.
+
+Many thanks to [@Watson1978](https://github.com/Watson1978) and [@wtn](https://github.com/wtn) for finding and fixing these issues.
+
 ## [[0.12.0](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.2...v0.12.0)] - 2026-10-20
 
 ### Breaking changes
