@@ -90,6 +90,11 @@ Many thanks to [@Watson1978](https://github.com/Watson1978) and [@wtn](https://g
 
 Many thanks to [@Watson1978](https://github.com/Watson1978) for finding and fixing almost all of these issues.
 
+## [[0.11.3](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.3...v0.11.4)] - 2026-12-06
+
+This is a maintenance release for the 0.11 series that backports the fixes in
+[v0.12.1](https://github.com/yoshoku/numo-narray-alt/compare/v0.12.0...v0.12.1).
+
 ## [[0.11.3](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.2...v0.11.3)] - 2026-10-20
 
 This is a maintenance release for the 0.11 series that backports the fixes in
@@ -131,6 +136,11 @@ This is a maintenance release for the 0.11 series that backports the fixes in
 - add AVX and NEON support for +, -, *, /, matmul, and sqrt methods in Numo::SFloat and Numo::DFloat.
 - add --with-no-simd option for disabling SIMD (SSE2, AVX, and NEON) implementations in Numo::SFloat and Numo::DFloat.
 - use RB_ALLOCV and RB_ALLOCV_END macros instead of rb_alloc_tmp_buffer and rb_free_tmp_buffer functions.
+
+## [[0.10.9](https://github.com/yoshoku/numo-narray-alt/compare/v0.10.8...v0.10.9)] - 2026-12-06
+
+This is a maintenance release for the 0.10 series that backports the fixes in
+[v0.11.4](https://github.com/yoshoku/numo-narray-alt/compare/v0.11.3...v0.11.4).
 
 ## [[0.10.8](https://github.com/yoshoku/numo-narray-alt/compare/v0.10.7...v0.10.8)] - 2026-10-20
 
