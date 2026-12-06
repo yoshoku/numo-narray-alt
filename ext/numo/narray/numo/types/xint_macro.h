@@ -15,13 +15,6 @@
 #define m_add(x, y) ((x) + (y))
 #define m_sub(x, y) ((x) - (y))
 #define m_mul(x, y) ((x) * (y))
-#define m_div(x, y) ((x) / (y))
-#define m_mod(x, y) ((x) % (y))
-#define m_divmod(x, y, a, b)                                                                   \
-  {                                                                                            \
-    a = (x) / (y);                                                                             \
-    b = m_mod(x, y);                                                                           \
-  }
 #define m_pow(x, y) pow_int(x, y)
 #define m_pow_int(x, y) pow_int(x, y)
 
