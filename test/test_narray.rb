@@ -2717,6 +2717,8 @@ class NArrayTest < NArrayTestBase
     expected = [Numo::RObject[7], Numo::RObject[8]]
     assert_equal(expected, Numo::RObject[good].divmod(3))
     assert_equal(expected, Numo::RObject[with_divmod.call([7, 8, 9])].divmod(3))
+    assert_equal(expected, Numo::RObject[with_divmod.call([7, 8].freeze)].divmod(3))
+    assert_equal(expected, Numo::RObject[with_divmod.call(Class.new(Array)[7, 8])].divmod(3))
     pair = Object.new
     pair.define_singleton_method(:to_ary) { [7, 8] }
     assert_equal(expected, Numo::RObject[with_divmod.call(pair)].divmod(3))
