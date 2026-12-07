@@ -2608,6 +2608,39 @@ class NArrayTest < NArrayTestBase
     assert_equal([0.0, 1.0], a.to_a)
   end
 
+  def test_initialize_rejects_a_frozen_narray
+    a = Numo::DFloat.new(2).seq.freeze
+    err = assert_raises(RuntimeError) { a.send(:initialize, [16]) }
+    assert_match(/frozen/, err.message)
+    err = assert_raises(RuntimeError) { a.send(:initialize, [-1]) }
+    assert_match(/frozen/, err.message)
+    assert_equal([2], a.shape)
+    assert_equal([0.0, 1.0], a.to_a)
+  end
+
+  def test_initialize_rejects_an_narray_frozen_while_reading_its_shape
+    size_that_freezes = lambda do |target|
+      size = Object.new
+      size.define_singleton_method(:to_int) do
+        target.freeze
+        16
+      end
+      size
+    end
+
+    b = Numo::DFloat.new(2).seq
+    err = assert_raises(RuntimeError) { b.send(:initialize, [size_that_freezes.call(b)]) }
+    assert_match(/frozen/, err.message)
+    assert_equal([2], b.shape)
+    assert_equal([0.0, 1.0], b.to_a)
+
+    c = Numo::DFloat.new(2).seq
+    err = assert_raises(RuntimeError) { c.marshal_load([1, [size_that_freezes.call(c)], 0, "\0" * 128]) }
+    assert_match(/frozen/, err.message)
+    assert_equal([2], c.shape)
+    assert_equal([0.0, 1.0], c.to_a)
+  end
+
   def test_reshape_unfixed_dimension
     a = Numo::DFloat.new(6).seq
     assert_equal([2, 3], a.reshape(2, nil).shape)

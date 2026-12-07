@@ -370,6 +370,9 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   size_t* shape = NULL;
   int ndim;
 
+  if (OBJ_FROZEN(self)) {
+    rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+  }
   if (RARRAY_LEN(args) == 1) {
     v = RARRAY_AREF(args, 0);
     if (TYPE(v) != T_ARRAY) {
@@ -385,6 +388,10 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   shape = ALLOCA_N(size_t, ndim);
   // setup size_t shape[] from VALUE shape argument
   na_array_to_internal_shape(self, v, shape);
+  // Checked again after reading the shape, since its to_int can freeze this array.
+  if (OBJ_FROZEN(self)) {
+    rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+  }
   na_setup(self, ndim, shape);
 
   return self;
