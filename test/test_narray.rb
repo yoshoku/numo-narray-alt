@@ -2641,6 +2641,50 @@ class NArrayTest < NArrayTestBase
     assert_equal([0.0, 1.0], c.to_a)
   end
 
+  def test_initialize_copy_rejects_a_frozen_narray
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(2).fill(1).freeze
+      err = assert_raises(RuntimeError) { a.send(:initialize_copy, dtype.new(16).fill(0)) }
+      assert_match(/frozen/, err.message)
+      err = assert_raises(RuntimeError) { a.send(:initialize_copy, a) }
+      assert_match(/frozen/, err.message)
+      assert_equal([2], a.shape)
+      assert_equal(dtype.new(2).fill(1), a)
+    end
+  end
+
+  def test_clone_and_dup_of_a_frozen_narray
+    a = Numo::DFloat.new(2).seq.freeze
+    c = a.clone
+    assert_predicate(c, :frozen?)
+    assert_equal([0.0, 1.0], c.to_a)
+    d = a.dup
+    refute_predicate(d, :frozen?)
+    assert_equal([0.0, 1.0], d.to_a)
+  end
+
+  def test_initialize_copy_onto_itself_leaves_the_narray_unchanged
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(2, 3).fill(1)
+      assert_same(a, a.send(:initialize_copy, a))
+      assert_equal([2, 3], a.shape)
+      assert_equal(dtype.new(2, 3).fill(1), a)
+    end
+  end
+
+  def test_initialize_copy_rejects_a_view
+    [*TYPES, Numo::Bit].each do |dtype|
+      base = dtype.new(4).fill(1)
+      v = base[0..1]
+      err = assert_raises(ArgumentError) { v.send(:initialize_copy, dtype.new(3).fill(0)) }
+      assert_match(/view/, err.message)
+      err = assert_raises(ArgumentError) { v.send(:initialize_copy, v) }
+      assert_match(/view/, err.message)
+      assert_equal([2], v.shape)
+      assert_equal(dtype.new(4).fill(1), base)
+    end
+  end
+
   def test_reshape_unfixed_dimension
     a = Numo::DFloat.new(6).seq
     assert_equal([2, 3], a.reshape(2, nil).shape)

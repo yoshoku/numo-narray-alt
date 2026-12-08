@@ -424,6 +424,19 @@ nary_view_new(VALUE klass, int ndim, size_t* shape) {
  */
 static VALUE na_initialize_copy(VALUE self, VALUE orig) {
   narray_t* na;
+
+  if (OBJ_FROZEN(self)) {
+    rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+  }
+  GetNArray(self, na);
+  if (NA_TYPE(na) != NARRAY_DATA_T) {
+    rb_raise(rb_eArgError, "cannot reinitialize a view");
+  }
+  // na_setup below frees the shape of this array before it copies the new one,
+  // so with orig being this array it would copy from the freed shape.
+  if (self == orig) {
+    return self;
+  }
   GetNArray(orig, na);
 
   na_setup(self, NA_NDIM(na), NA_SHAPE(na));
