@@ -432,7 +432,8 @@ static VALUE na_initialize_copy(VALUE self, VALUE orig) {
   if (NA_TYPE(na) != NARRAY_DATA_T) {
     rb_raise(rb_eArgError, "cannot reinitialize a view");
   }
-  // The setup below would read the new shape from the one it lets go of.
+  // na_setup below frees the shape of this array before it copies the new one,
+  // so with orig being this array it would copy from the freed shape.
   if (self == orig) {
     return self;
   }
