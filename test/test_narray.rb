@@ -2642,13 +2642,15 @@ class NArrayTest < NArrayTestBase
   end
 
   def test_initialize_copy_rejects_a_frozen_narray
-    a = Numo::DFloat.new(2).seq.freeze
-    err = assert_raises(RuntimeError) { a.send(:initialize_copy, Numo::DFloat.new(16).seq) }
-    assert_match(/frozen/, err.message)
-    err = assert_raises(RuntimeError) { a.send(:initialize_copy, a) }
-    assert_match(/frozen/, err.message)
-    assert_equal([2], a.shape)
-    assert_equal([0.0, 1.0], a.to_a)
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(2).fill(1).freeze
+      err = assert_raises(RuntimeError) { a.send(:initialize_copy, dtype.new(16).fill(0)) }
+      assert_match(/frozen/, err.message)
+      err = assert_raises(RuntimeError) { a.send(:initialize_copy, a) }
+      assert_match(/frozen/, err.message)
+      assert_equal([2], a.shape)
+      assert_equal(dtype.new(2).fill(1), a)
+    end
   end
 
   def test_clone_and_dup_of_a_frozen_narray
@@ -2662,21 +2664,25 @@ class NArrayTest < NArrayTestBase
   end
 
   def test_initialize_copy_onto_itself_leaves_the_narray_unchanged
-    a = Numo::DFloat.new(2, 3).seq
-    assert_same(a, a.send(:initialize_copy, a))
-    assert_equal([2, 3], a.shape)
-    assert_equal([[0.0, 1.0, 2.0], [3.0, 4.0, 5.0]], a.to_a)
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(2, 3).fill(1)
+      assert_same(a, a.send(:initialize_copy, a))
+      assert_equal([2, 3], a.shape)
+      assert_equal(dtype.new(2, 3).fill(1), a)
+    end
   end
 
   def test_initialize_copy_rejects_a_view
-    base = Numo::DFloat.new(4).seq
-    v = base[0..1]
-    err = assert_raises(ArgumentError) { v.send(:initialize_copy, Numo::DFloat[7, 8, 9]) }
-    assert_match(/view/, err.message)
-    err = assert_raises(ArgumentError) { v.send(:initialize_copy, v) }
-    assert_match(/view/, err.message)
-    assert_equal([2], v.shape)
-    assert_equal([0.0, 1.0, 2.0, 3.0], base.to_a)
+    [*TYPES, Numo::Bit].each do |dtype|
+      base = dtype.new(4).fill(1)
+      v = base[0..1]
+      err = assert_raises(ArgumentError) { v.send(:initialize_copy, dtype.new(3).fill(0)) }
+      assert_match(/view/, err.message)
+      err = assert_raises(ArgumentError) { v.send(:initialize_copy, v) }
+      assert_match(/view/, err.message)
+      assert_equal([2], v.shape)
+      assert_equal(dtype.new(4).fill(1), base)
+    end
   end
 
   def test_reshape_unfixed_dimension
