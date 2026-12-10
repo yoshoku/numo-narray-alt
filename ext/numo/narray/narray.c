@@ -685,39 +685,68 @@ static void na_pointer_copy_on_write(VALUE self) {
   rb_ivar_set(self, id_source, Qnil);
 }
 
+// Adds b to *a, or returns 1 when the sum would not fit in ssize_t.
+static int na_ssize_add_overflow(ssize_t* a, ssize_t b) {
+  if ((b > 0 && *a > SSIZE_MAX - b) || (b < 0 && *a < -SSIZE_MAX - 1 - b)) {
+    return 1;
+  }
+  *a += b;
+  return 0;
+}
+
 // A view is laid out against the shape its base had when it was made, and what
-// it reaches never changes, so this is worked out once and kept.
+// it reaches never changes, so this is worked out once and kept. A view that
+// reaches before its base or past what ssize_t holds is taken to reach anywhere.
 static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
   int i;
-  size_t k, n;
-  ssize_t stride, max, reach;
-  size_t* idx;
+  size_t k, n, size;
+  ssize_t stride, step, lo, hi, min, max;
+  ssize_t* idx;
 
   if (nv->reach_end != 0 || nv->base.size == 0) {
     return nv->reach_end;
   }
-  reach = (ssize_t)nv->offset;
+  if (nv->offset > (size_t)SSIZE_MAX) {
+    goto unbounded;
+  }
+  lo = hi = (ssize_t)nv->offset;
   for (i = 0; i < nv->base.ndim; i++) {
     n = nv->base.shape[i];
     if (SDX_IS_STRIDE(nv->stridx[i])) {
       stride = SDX_GET_STRIDE(nv->stridx[i]);
-      // A negative stride starts at the far end, which the offset accounts for.
-      if (stride > 0) {
-        reach += (ssize_t)(n - 1) * stride;
+      size = stride < 0 ? (size_t)0 - (size_t)stride : (size_t)stride;
+      if (size != 0 && n - 1 > (size_t)SSIZE_MAX / size) {
+        goto unbounded;
       }
+      step = (ssize_t)(n - 1) * stride;
+      min = step < 0 ? step : 0;
+      max = step > 0 ? step : 0;
     } else {
-      // An index can point before the offset, as one along a reversed axis does.
-      idx = SDX_GET_INDEX(nv->stridx[i]);
-      max = (ssize_t)idx[0];
+      // An index is a signed distance from the offset, and flattening a
+      // reversed axis leaves some before it.
+      idx = (ssize_t*)SDX_GET_INDEX(nv->stridx[i]);
+      min = max = idx[0];
       for (k = 1; k < n; k++) {
-        if ((ssize_t)idx[k] > max) {
-          max = (ssize_t)idx[k];
+        if (idx[k] < min) {
+          min = idx[k];
+        }
+        if (idx[k] > max) {
+          max = idx[k];
         }
       }
-      reach += max;
+    }
+    if (na_ssize_add_overflow(&lo, min) || na_ssize_add_overflow(&hi, max)) {
+      goto unbounded;
     }
   }
-  nv->reach_end = (size_t)reach + unit;
+  if (lo < 0 || (size_t)hi > SIZE_MAX - unit) {
+    goto unbounded;
+  }
+  nv->reach_end = (size_t)hi + unit;
+  return nv->reach_end;
+
+unbounded:
+  nv->reach_end = SIZE_MAX;
   return nv->reach_end;
 }
 
