@@ -2826,6 +2826,38 @@ class NArrayTest < NArrayTestBase
     assert_raises(RuntimeError) { v.to_a }
   end
 
+  def test_a_view_that_reaches_before_its_base_or_too_far_is_refused
+    views = {
+      before_the_base: [Numo::DFloat.new(2, (1 << 60) - 1), ->(b) { b[0..1, 0..1].flatten[2..2] }],
+      wrapped_stride: [Numo::Int8.new(2, 1 << 62), ->(b) { b[0..1, 0..0] }],
+      overflowing_step: [Numo::Int32.new((2**31) + 1, 2**31), ->(b) { b[true, 0..0] }]
+    }
+    views.each do |kind, (base, make_view)|
+      v = make_view.call(base)
+      base.marshal_load([1, [1], 0, "\x00" * base.class::ELEMENT_BYTE_SIZE])
+      assert_raises(RuntimeError, kind.to_s) { v.to_a }
+    end
+
+    c = Numo::DFloat.new(2, (1 << 61) - 1)
+    w = c[1, [1, 2]]
+    c.send(:initialize_copy, Numo::DFloat[10.0, 20.0])
+    assert_raises(RuntimeError) { w.to_a }
+    assert_raises(RuntimeError) { w.fill(99.0) }
+    assert_equal([10.0, 20.0], c.to_a)
+  end
+
+  def test_a_flattened_reversed_view_reads_a_base_shrunk_to_what_it_reaches
+    b = Numo::DFloat.new(3, 4).seq
+    w = b[0..1, true].reverse(0).flatten
+    b.marshal_load([1, [8], 0, (1..8).map(&:to_f).pack('d*')])
+    assert_equal([5.0, 6.0, 7.0, 8.0, 1.0, 2.0, 3.0, 4.0], w.to_a)
+
+    c = Numo::DFloat.new(2, 10).seq
+    x = c.reverse(0).flatten[10..13]
+    c.marshal_load([1, [3], 0, "\x00" * 24])
+    assert_raises(RuntimeError) { x.to_a }
+  end
+
   def test_a_refused_write_does_not_copy_the_shrunk_base
     a = Numo::DFloat.from_binary(("\x00" * 80).b.freeze)
     v = a[0..9]
