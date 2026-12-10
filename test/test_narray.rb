@@ -2685,6 +2685,172 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_a_view_whose_base_took_a_smaller_shape_is_refused
+    views = {
+      range: ->(a) { a[0..1023] },
+      index: ->(a) { a[Numo::Int32.cast((0...1024).to_a)] },
+      step: ->(a) { a[(0...1024).step(1)] },
+      stride: ->(a) { a[(0..1023).step(2)] },
+      reversed: ->(a) { a[1023.step(0, -1)] }
+    }
+    views.each do |kind, make_view|
+      a = Numo::DFloat.new(1024).seq
+      v = make_view.call(a)
+      a.marshal_load([1, [2], 0, "\x00" * 16])
+      assert_raises(RuntimeError, kind.to_s) { v.sum }
+      assert_raises(RuntimeError, kind.to_s) { v[100] = 7.0 }
+    end
+
+    b = Numo::DFloat.new(1024)
+    w = b[0..1023]
+    b.send(:initialize, [2])
+    b.seq
+    assert_raises(RuntimeError) { w.sum }
+    assert_equal([0.0, 1.0], b.to_a)
+  end
+
+  def test_a_view_is_refused_on_every_type_whose_base_shrank
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(1024)
+      a.store(1)
+      v = a[0..1023]
+      a.send(:initialize, [2])
+      a.store(0)
+      assert_raises(RuntimeError, dtype.to_s) { dtype == Numo::Bit ? v.count_true : v.sum }
+    end
+  end
+
+  def test_an_empty_view_is_left_alone_when_its_base_shrinks
+    [->(a) { a[[]] }, ->(a) { a[Numo::Int32.cast([])] }].each do |make_view|
+      a = Numo::DFloat.new(8).seq
+      v = make_view.call(a)
+      a.send(:initialize, [2])
+      a.seq
+      assert_empty(v.to_a)
+    end
+  end
+
+  def test_a_base_that_grew_after_shrinking_is_still_watched
+    a = Numo::DFloat.new(1024).seq
+    v = a[0..1023]
+    a.marshal_load([1, [2], 0, "\x00" * 16])
+    a.marshal_load([1, [512], 0, "\x00" * 4096])
+    assert_raises(RuntimeError) { v.sum }
+
+    b = Numo::DFloat.new(1024).seq
+    w = b[0..1023]
+    b.marshal_load([1, [2], 0, "\x00" * 16])
+    b.marshal_load([1, [4096], 0, "\x00" * 32_768])
+    assert_in_delta(0.0, w.sum)
+  end
+
+  def test_a_view_still_works_while_its_base_is_big_enough
+    a = Numo::DFloat.new(8).seq
+    v = a[0..1]
+    r = a[1.step(0, -1)]
+    a.marshal_load([1, [2], 0, [5.0, 6.0].pack('d*')])
+    assert_equal([5.0, 6.0], v.to_a)
+    assert_equal([6.0, 5.0], r.to_a)
+    assert_equal([5.0, 6.0], a[0..1].to_a)
+
+    b = Numo::DFloat.new(8).seq
+    w = b[0..7]
+    b.marshal_load([1, [16], 0, (0...16).map(&:to_f).pack('d*')])
+    assert_equal((0...8).map(&:to_f), w.to_a)
+    w[0] = 9.0
+    assert_in_delta(9.0, b[0])
+  end
+
+  def test_a_view_with_indices_before_its_offset_is_refused
+    views = {
+      flatten: ->(a) { a.reverse(0).flatten },
+      flat_index: ->(a) { a.reverse(0)[0..1999] }
+    }
+    views.each do |kind, make_view|
+      a = Numo::DFloat.new(2, 1000).seq
+      v = make_view.call(a)
+      a.marshal_load([1, [1000], 0, "\x00" * 8000])
+      assert_raises(RuntimeError, kind.to_s) { v.sum }
+      assert_raises(RuntimeError, kind.to_s) { v[999] = 7.0 }
+    end
+
+    d = Numo::DFloat.new(4, 100).seq
+    diagonal = d[3.step(0, -1), [99, 0, 1, 2]].diagonal
+    d.marshal_load([1, [300], 0, "\x00" * 2400])
+    assert_raises(RuntimeError) { diagonal.to_a }
+
+    b = Numo::Bit.new(2, 16).fill(1)
+    w = b.reverse(0).flatten
+    b.marshal_load([1, [16], 0, "\x00\x00"])
+    assert_raises(RuntimeError) { w.count_true }
+
+    c = Numo::DFloat.new(2, 10).seq
+    x = c.reverse(0).flatten[10..13]
+    c.marshal_load([1, [4], 0, [5.0, 6.0, 7.0, 8.0].pack('d*')])
+    assert_equal([5.0, 6.0, 7.0, 8.0], x.to_a)
+  end
+
+  def test_a_view_one_element_past_its_shrunk_base_is_refused
+    a = Numo::DFloat.new(8).seq
+    v = a[0..2]
+    a.marshal_load([1, [2], 0, "\x00" * 16])
+    assert_raises(RuntimeError) { v.sum }
+
+    b = Numo::Bit.new(20).fill(1)
+    w = b[3..10]
+    b.marshal_load([1, [10], 0, "\xff\x03".b])
+    assert_raises(RuntimeError) { w.count_true }
+
+    c = Numo::Bit.new(20).fill(1)
+    x = c[3..10]
+    c.marshal_load([1, [11], 0, "\xff\x07".b])
+    assert_equal(8, x.count_true)
+  end
+
+  def test_an_empty_view_with_an_offset_is_left_alone_when_its_base_shrinks
+    a = Numo::DFloat.new(8).seq
+    v = a[5..7][[]]
+    a.marshal_load([1, [2], 0, "\x00" * 16])
+    assert_empty(v.to_a)
+
+    b = Numo::DFloat.new(8).seq
+    w = b[[]]
+    b.marshal_load([1, [0], 0, ''])
+    assert_empty(w.to_a)
+  end
+
+  def test_an_index_view_is_measured_by_its_largest_index
+    a = Numo::DFloat.new(1024).seq
+    v = a[Numo::Int32[1023, 0]]
+    a.marshal_load([1, [2], 0, "\x00" * 16])
+    assert_raises(RuntimeError) { v.to_a }
+  end
+
+  def test_a_refused_write_does_not_copy_the_shrunk_base
+    a = Numo::DFloat.from_binary(("\x00" * 80).b.freeze)
+    v = a[0..9]
+    a.send(:initialize, [2])
+    allocated = false
+    a.define_singleton_method(:allocate) do
+      allocated = true
+      super()
+    end
+    assert_raises(RuntimeError) { v[0] = 7.0 }
+    refute(allocated)
+    assert_equal([0.0, 0.0], a.to_a)
+  end
+
+  def test_initialize_rejects_a_view
+    a = Numo::DFloat.new(4).seq
+    v = a[0..1]
+    err = assert_raises(ArgumentError) { v.send(:initialize, [8]) }
+    assert_match(/view/, err.message)
+    err = assert_raises(ArgumentError) { v.marshal_load([1, [8], 0, "\x00" * 64]) }
+    assert_match(/view/, err.message)
+    assert_equal([2], v.shape)
+    assert_equal([0.0, 1.0], v.to_a)
+  end
+
   def test_reshape_unfixed_dimension
     a = Numo::DFloat.new(6).seq
     assert_equal([2, 3], a.reshape(2, nil).shape)
