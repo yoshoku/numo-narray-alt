@@ -1705,6 +1705,21 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_robject_pow_hands_an_integer_exponent_to_each_element_as_an_integer
+    a = Numo::RObject[2, 3]
+
+    assert_equal([8, 27], (a**3).to_a)
+    assert_equal([256, 6561], (a**8).to_a)
+    assert_equal([1024, 59_049], (a**10).to_a)
+    assert_equal([1, 1], (a**0).to_a)
+    assert_equal([2**64, 3**64], (a**64).to_a)
+    assert_equal([Rational(1, 4), Rational(1, 9)], (a**-2).to_a)
+    assert_equal([8, 81], (a**Numo::Int32[3, 4]).to_a)
+    assert_equal([8, 27], (a**Numo::Int32.cast(3)).to_a)
+    assert_equal([1], (Numo::RObject[1]**(2**31)).to_a)
+    assert_equal([4, 8], (2**a).to_a)
+  end
+
   def test_eye
     TYPES.each do |dtype|
       assert_equal(dtype[[1, 0, 0], [0, 1, 0], [0, 0, 1]], dtype.new(3, 3).eye)
