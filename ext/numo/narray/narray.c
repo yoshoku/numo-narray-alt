@@ -703,6 +703,8 @@ static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
   ssize_t stride, step, lo, hi, min, max;
   ssize_t* idx;
 
+  // Zero means not worked out yet, since a view with elements reaches at least
+  // one unit. A view without any reaches nothing, so every axis below has one.
   if (nv->reach_end != 0 || nv->base.size == 0) {
     return nv->reach_end;
   }
