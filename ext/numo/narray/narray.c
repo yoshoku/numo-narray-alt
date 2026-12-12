@@ -708,8 +708,9 @@ static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
   if (nv->reach_end != 0 || nv->base.size == 0) {
     return nv->reach_end;
   }
+  nv->reach_end = SIZE_MAX;
   if (nv->offset > (size_t)SSIZE_MAX) {
-    goto unbounded;
+    return nv->reach_end;
   }
   lo = hi = (ssize_t)nv->offset;
   for (i = 0; i < nv->base.ndim; i++) {
@@ -718,7 +719,7 @@ static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
       stride = SDX_GET_STRIDE(nv->stridx[i]);
       size = stride < 0 ? (size_t)0 - (size_t)stride : (size_t)stride;
       if (size != 0 && n - 1 > (size_t)SSIZE_MAX / size) {
-        goto unbounded;
+        return nv->reach_end;
       }
       step = (ssize_t)(n - 1) * stride;
       min = step < 0 ? step : 0;
@@ -738,17 +739,13 @@ static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
       }
     }
     if (na_ssize_add_overflow(&lo, min) || na_ssize_add_overflow(&hi, max)) {
-      goto unbounded;
+      return nv->reach_end;
     }
   }
   if (lo < 0 || (size_t)hi > SIZE_MAX - unit) {
-    goto unbounded;
+    return nv->reach_end;
   }
   nv->reach_end = (size_t)hi + unit;
-  return nv->reach_end;
-
-unbounded:
-  nv->reach_end = SIZE_MAX;
   return nv->reach_end;
 }
 
