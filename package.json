@@ -3,7 +3,7 @@
   "license": "BSD-3-Clause",
   "private": true,
   "devDependencies": {
-    "@commitlint/cli": "^19.8.1",
+    "@commitlint/cli": "^21.3.0",
     "@commitlint/config-conventional": "^19.8.1",
     "husky": "^9.1.7"
   },
