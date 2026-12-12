@@ -2903,6 +2903,62 @@ class NArrayTest < NArrayTestBase
     assert_equal([0.0, 1.0], v.to_a)
   end
 
+  def test_initialize_lets_go_of_data_too_small_for_a_larger_shape
+    ones = [1] * 4096
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(4).fill(1)
+      a.send(:initialize, [4096])
+      assert_raises(RuntimeError, dtype.to_s) { a.to_a }
+      assert_equal(ones, a.fill(1).to_a, dtype.to_s)
+    end
+
+    bytes = [0.0, 1.0].pack('d*').freeze
+    b = Numo::DFloat.new(2)
+    b.store_binary(bytes)
+    b.send(:initialize, [4096])
+    assert_raises(RuntimeError) { b.to_a }
+    assert_equal(4096, b.seq.to_a.size)
+    assert_equal([0.0, 1.0], bytes.unpack('d*'))
+  end
+
+  def test_marshal_load_takes_data_for_a_larger_robject
+    a = Numo::RObject.new(2).store([+'a', +'b'])
+    a.marshal_load([1, [4096], 0, Array.new(4096) { +'z' }])
+    GC.start
+    assert_equal([4096], a.shape)
+    assert_equal(['z'] * 4096, a.to_a)
+  end
+
+  def test_initialize_keeps_data_that_still_fits
+    a = Numo::DFloat.new(8).seq
+    a.send(:initialize, [2, 4])
+    assert_equal([[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]], a.to_a)
+    a.send(:initialize, [4])
+    assert_equal([0.0, 1.0, 2.0, 3.0], a.to_a)
+  end
+
+  def test_a_view_of_a_base_that_grew_reads_its_new_data
+    a = Numo::DFloat.new(8).seq
+    v = a[2..5]
+    a.send(:initialize, [16])
+    assert_raises(RuntimeError) { v.to_a }
+    a.seq
+    assert_equal([2.0, 3.0, 4.0, 5.0], v.to_a)
+  end
+
+  def test_initialize_lets_go_of_the_data_held_after_reading_the_shape
+    a = Numo::DFloat.new(8).seq
+    size = Object.new
+    size.define_singleton_method(:to_int) do
+      a.send(:initialize, [4096])
+      a.seq
+      16
+    end
+    a.send(:initialize, [size])
+    assert_equal([16], a.shape)
+    assert_equal((0...16).map(&:to_f), a.to_a)
+  end
+
   def test_an_array_a_loop_is_walking_keeps_its_data
     a = Numo::DFloat.new(8).seq
     [a, a[2..5]].each do |walked|
@@ -3001,6 +3057,21 @@ class NArrayTest < NArrayTestBase
     status, output = run_ruby_in_child(script)
     assert_predicate(status, :success?)
     assert_equal('[[true], [9.0, 2.0]]', output)
+  end
+
+  def test_writes_and_a_larger_shape_let_go_of_the_string_an_array_shared
+    values = [1.0, 2.0]
+    %i[fill inplace_add grow].each do |write|
+      string = values.pack('d*')
+      string.instance_variable_set(:@unshareable, Thread.current)
+      a = Numo::DFloat.from_binary(string.freeze)
+      case write
+      when :fill then a.fill(0)
+      when :inplace_add then a.inplace + 1
+      when :grow then a.send(:initialize, [4096])
+      end
+      assert_predicate(Ractor.make_shareable(a), :frozen?, write.to_s)
+    end
   end
 
   # The GC finds objects through stale stack slots, which the rest of a test run
