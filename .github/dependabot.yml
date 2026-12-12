@@ -7,3 +7,10 @@ updates:
       day: "wednesday"
       time: "06:00"
       timezone: "Asia/Tokyo"
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "tuesday"
+      time: "04:00"
+      timezone: "Asia/Tokyo"
