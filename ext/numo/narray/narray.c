@@ -241,6 +241,7 @@ na_s_allocate_view(VALUE klass) {
   na->data = Qnil;
   na->offset = 0;
   na->stridx = NULL;
+  na->reach_end = 0;
   return TypedData_Wrap_Struct(klass, &na_data_type_view, (void*)na);
 }
 
@@ -328,8 +329,14 @@ void na_setup_shape(narray_t* na, int ndim, size_t* shape) {
 
 static void na_setup(VALUE self, int ndim, size_t* shape) {
   narray_t* na;
+  size_t was;
+
   GetNArray(self, na);
+  was = na->size;
   na_setup_shape(na, ndim, shape);
+  if (na->size < was) {
+    na->flag[1] |= NA_FL1_SHRUNK;
+  }
 }
 
 /*
@@ -369,9 +376,14 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   VALUE v;
   size_t* shape = NULL;
   int ndim;
+  narray_t* na;
 
   if (OBJ_FROZEN(self)) {
     rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+  }
+  GetNArray(self, na);
+  if (NA_TYPE(na) != NARRAY_DATA_T) {
+    rb_raise(rb_eArgError, "cannot reinitialize a view");
   }
   if (RARRAY_LEN(args) == 1) {
     v = RARRAY_AREF(args, 0);
@@ -673,10 +685,77 @@ static void na_pointer_copy_on_write(VALUE self) {
   rb_ivar_set(self, id_source, Qnil);
 }
 
+// Adds b to *a, or returns 1 when the sum would not fit in ssize_t.
+static int na_ssize_add_overflow(ssize_t* a, ssize_t b) {
+  if ((b > 0 && *a > SSIZE_MAX - b) || (b < 0 && *a < -SSIZE_MAX - 1 - b)) {
+    return 1;
+  }
+  *a += b;
+  return 0;
+}
+
+// A view is laid out against the shape its base had when it was made, and what
+// it reaches never changes, so this is worked out once and kept. A view that
+// reaches before its base or past what ssize_t holds is taken to reach anywhere.
+static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
+  int i;
+  size_t k, n, size;
+  ssize_t stride, step, lo, hi, min, max;
+  ssize_t* idx;
+
+  // Zero means not worked out yet, since a view with elements reaches at least
+  // one unit. A view without any reaches nothing, so every axis below has one.
+  if (nv->reach_end != 0 || nv->base.size == 0) {
+    return nv->reach_end;
+  }
+  nv->reach_end = SIZE_MAX;
+  if (nv->offset > (size_t)SSIZE_MAX) {
+    return nv->reach_end;
+  }
+  lo = hi = (ssize_t)nv->offset;
+  for (i = 0; i < nv->base.ndim; i++) {
+    n = nv->base.shape[i];
+    if (SDX_IS_STRIDE(nv->stridx[i])) {
+      stride = SDX_GET_STRIDE(nv->stridx[i]);
+      size = stride < 0 ? (size_t)0 - (size_t)stride : (size_t)stride;
+      if (size != 0 && n - 1 > (size_t)SSIZE_MAX / size) {
+        return nv->reach_end;
+      }
+      step = (ssize_t)(n - 1) * stride;
+      min = step < 0 ? step : 0;
+      max = step > 0 ? step : 0;
+    } else {
+      // An index is a signed distance from the offset, and flattening a
+      // reversed axis leaves some before it.
+      idx = (ssize_t*)SDX_GET_INDEX(nv->stridx[i]);
+      min = max = idx[0];
+      for (k = 1; k < n; k++) {
+        if (idx[k] < min) {
+          min = idx[k];
+        }
+        if (idx[k] > max) {
+          max = idx[k];
+        }
+      }
+    }
+    if (na_ssize_add_overflow(&lo, min) || na_ssize_add_overflow(&hi, max)) {
+      return nv->reach_end;
+    }
+  }
+  if (lo < 0 || (size_t)hi > SIZE_MAX - unit) {
+    return nv->reach_end;
+  }
+  nv->reach_end = (size_t)hi + unit;
+  return nv->reach_end;
+}
+
 static char* na_get_pointer_for_rw(VALUE self, int flag) {
   char* ptr;
   VALUE obj;
   narray_t* na;
+  narray_view_t* nv;
+  size_t unit;
+  size_t reach_end;
 
   if ((flag & WRITE) && OBJ_FROZEN(self)) {
     rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
@@ -701,16 +780,29 @@ static char* na_get_pointer_for_rw(VALUE self, int flag) {
     }
     return ptr;
   case NARRAY_VIEW_T:
+    nv = (narray_view_t*)na;
     obj = NA_VIEW_DATA(na);
     if ((flag & WRITE) && OBJ_FROZEN(obj)) {
       rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
     }
-    if (flag & WRITE) {
-      na_pointer_copy_on_write(self);
-    }
     GetNArray(obj, na);
     switch (NA_TYPE(na)) {
     case NARRAY_DATA_T:
+      // Only a base that took a smaller shape can leave a view reaching past it,
+      // and measuring scans index lists, so nothing is measured before that.
+      if (na->flag[1] & NA_FL1_SHRUNK) {
+        unit = ((narray_type_info_t*)(RTYPEDDATA_TYPE(obj)->data))->element_stride;
+        reach_end = na_view_reach_end(nv, unit);
+        if (reach_end > 0 && (reach_end - 1) / unit >= NA_SIZE(na)) {
+          rb_raise(
+            rb_eRuntimeError,
+            "this view was made when its base was larger and no longer fits in it"
+          );
+        }
+      }
+      if (flag & WRITE) {
+        na_pointer_copy_on_write(obj);
+      }
       ptr = NA_DATA_PTR(na);
       if (flag & (READ | WRITE)) {
         if (NA_SIZE(na) > 0 && ptr == NULL) {

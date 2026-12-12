@@ -219,6 +219,9 @@ typedef struct RNArrayView {
                     // elm.step_unit = elm.bit_size / elm.access_unit
                     // elm.step_unit = elm.size_bits / elm.unit_bits
   stridx_t* stridx; // stride or indices of data pointer for each dimension
+  // One past the furthest position this view reaches, in the units of offset:
+  // bits for Numo::Bit, bytes otherwise. Zero until it is worked out.
+  size_t reach_end;
 } narray_view_t;
 
 // filemap is unimplemented
@@ -384,6 +387,9 @@ static inline narray_t* _na_get_narray_t(VALUE obj, unsigned char na_type) {
 #define NA_FL0_COLUMN_MAJOR (0x1 << 1)
 #define NA_FL1_LOCK (0x1 << 0)
 #define NA_FL1_INPLACE (0x1 << 1)
+// Set once the array has taken a smaller shape, after which views made under a
+// larger one may reach past it.
+#define NA_FL1_SHRUNK (0x1 << 2)
 
 #define TEST_COLUMN_MAJOR(x) NA_FL0_TEST(x, NA_FL0_COLUMN_MAJOR)
 #define SET_COLUMN_MAJOR(x) NA_FL0_SET(x, NA_FL0_COLUMN_MAJOR)
