@@ -377,6 +377,8 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   size_t* shape = NULL;
   int ndim;
   narray_t* na;
+  size_t was;
+  char* ptr;
 
   if (OBJ_FROZEN(self)) {
     rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
@@ -411,7 +413,19 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   if (na_locked_p(self)) {
     rb_raise(rb_eRuntimeError, "cannot reinitialize an NArray in use by an operation");
   }
+  was = NA_SIZE(na);
+  ptr = NA_DATA_PTR(na);
   na_setup(self, ndim, shape);
+  // Data too small for the new shape is let go, so the next write allocates
+  // data that fits.
+  if (ptr != NULL && NA_SIZE(na) > was) {
+    NA_DATA_PTR(na) = NULL;
+    if (NA_DATA_OWNED(na)) {
+      xfree(ptr);
+    } else {
+      rb_ivar_set(self, id_source, Qnil);
+    }
+  }
 
   return self;
 }
