@@ -28,7 +28,6 @@
     (b) = RARRAY_AREF(m_divmod_result, 1);                                                     \
   }
 #define m_pow(x, y) rb_funcall(x, id_pow, 1, y)
-#define m_pow_int(x, y) rb_funcall(x, id_pow, 1, y)
 
 #define m_abs(x) rb_funcall(x, id_abs, 0)
 #define m_minus(x) rb_funcall(x, id_minus, 0)
