@@ -375,6 +375,7 @@ static VALUE sfloat_s_alloc_func(VALUE klass) {
   na->base.reduce = INT2FIX(0);
   na->ptr = NULL;
   na->owned = FALSE;
+  na->lock = 0;
   return TypedData_Wrap_Struct(klass, &sfloat_data_type, (void*)na);
 }
 

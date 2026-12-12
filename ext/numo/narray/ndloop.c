@@ -37,6 +37,7 @@ typedef struct NA_LOOP_XARGS {
   na_buffer_copy_t* bufcp; // copy data to buffer
   int flag;                // NDL_READ NDL_WRITE
   bool free_user_iter;     // alloc LARG(lp,j).iter=lp->xargs[j].iter
+  narray_data_t* lock;     // the data this argument holds, or NULL
 } na_loop_xargs_t;
 
 typedef struct NA_MD_LOOP {
@@ -54,6 +55,8 @@ typedef struct NA_MD_LOOP {
   int reduce_dim;
   int* trans_map;
   size_t sub_narray_len;
+  VALUE sub_narray; // keeps the row a store is reading from the GC while it holds it
+  VALUE sources;    // keeps the Strings the loop reads from the GC, or nil
   VALUE vargs;
   VALUE reduce;
   VALUE loop_opt;
@@ -348,6 +351,8 @@ static void ndloop_alloc(
   lp->user.option = Qnil;
   lp->user.opt_ptr = opt_ptr;
   lp->user.err_type = Qfalse;
+  lp->sub_narray = Qnil;
+  lp->sources = Qnil;
   lp->loop_opt = Qnil;
   lp->writeback = -1;
   lp->init_aidx = -1;
@@ -388,6 +393,7 @@ static void ndloop_alloc(
     lp->xargs[j].bufcp = NULL;
     lp->xargs[j].flag = (j < lp->nin) ? NDL_READ : NDL_WRITE;
     lp->xargs[j].free_user_iter = 0;
+    lp->xargs[j].lock = NULL;
   }
 
   for (i = 0; i <= max_nd; i++) {
@@ -432,17 +438,48 @@ static void ndloop_alloc(
   }
 }
 
-static VALUE ndloop_release(VALUE vlp) {
+static void ndloop_unlock_arg(na_md_loop_t* lp, int j) {
+  if (lp->xargs[j].lock != NULL) {
+    na_unlock(lp->xargs[j].lock);
+    lp->xargs[j].lock = NULL;
+  }
+}
+
+// A loop holds a pointer into the data of each array it walks, and runs Ruby
+// between the elements, which must not let that data go. Taken before reading
+// the pointer, since that can run allocate, which is Ruby too.
+static void ndloop_lock_arg(na_md_loop_t* lp, int j, VALUE vna) {
+  ndloop_unlock_arg(lp, j);
+  lp->xargs[j].lock = na_data_holder(vna);
+  na_lock(lp->xargs[j].lock);
+}
+
+// Data shared with a String is read from the String itself, and a write from
+// inside the loop copies the data off it and lets it go.
+static void ndloop_keep_source(na_md_loop_t* lp, VALUE vna) {
+  VALUE source = na_data_source(vna);
+
+  if (!NIL_P(source)) {
+    if (NIL_P(lp->sources)) {
+      lp->sources = rb_ary_new();
+    }
+    rb_ary_push(lp->sources, source);
+  }
+}
+
+static void ndloop_unlock_args(na_md_loop_t* lp) {
   int j;
-  VALUE v;
-  na_md_loop_t* lp = (na_md_loop_t*)(vlp);
 
   for (j = 0; j < lp->narg; j++) {
-    v = LARG(lp, j).value;
-    if (IsNArray(v)) {
-      na_release_lock(v);
-    }
+    ndloop_unlock_arg(lp, j);
   }
+}
+
+static VALUE ndloop_release(VALUE vlp) {
+  int j;
+  na_md_loop_t* lp = (na_md_loop_t*)(vlp);
+
+  ndloop_unlock_args(lp);
   for (j = 0; j < lp->narg; j++) {
     if (lp->xargs[j].bufcp) {
       xfree(lp->xargs[j].bufcp->buf_iter);
@@ -496,6 +533,7 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
   narray_t* na;
 
   LARG(lp, j).value = vna;
+  ndloop_lock_arg(lp, j, vna);
   LARG(lp, j).elmsz = nary_element_stride(vna);
   if (rwflag == NDL_READ) {
     LARG(lp, j).ptr = na_get_pointer_for_read(vna);
@@ -506,6 +544,7 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
   } else {
     rb_bug("invalid value for read-write flag");
   }
+  ndloop_keep_source(lp, vna);
   GetNArray(vna, na);
   nd = LARG(lp, j).ndim;
 
@@ -1282,6 +1321,9 @@ static VALUE ndloop_run(VALUE vlp) {
 
   // loop
   (*(lp->loop_func))(nf, lp);
+  // Given back while every array the loop walked is still referenced, since
+  // writing back and extracting the results can let an output be collected.
+  ndloop_unlock_args(lp);
 
   // if (na_debug_flag) {
   //     print_ndloop(lp);
@@ -1615,6 +1657,7 @@ static void loop_store_subnarray(ndfunc_t* nf, na_md_loop_t* lp, int i0, size_t*
   if (rb_obj_class(a) != a_type) {
     a = rb_funcall(a_type, id_cast, 1, a);
   }
+  lp->sub_narray = a;
   GetNArray(a, na);
   if (na->ndim != nd - i0 + 1) {
     rb_raise(
@@ -1666,6 +1709,9 @@ static void loop_store_subnarray(ndfunc_t* nf, na_md_loop_t* lp, int i0, size_t*
     }
   }
 loop_end:
+  // Given back here, so a row already stored can be let go within the next one.
+  ndloop_unlock_arg(lp, 1);
+  lp->sub_narray = Qnil;
   LARG(lp, 1).value = Qnil;
   LARG(lp, 1).ptr = NULL;
 }

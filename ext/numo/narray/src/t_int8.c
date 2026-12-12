@@ -252,6 +252,7 @@ static VALUE int8_s_alloc_func(VALUE klass) {
   na->base.reduce = INT2FIX(0);
   na->ptr = NULL;
   na->owned = FALSE;
+  na->lock = 0;
   return TypedData_Wrap_Struct(klass, &int8_data_type, (void*)na);
 }
 

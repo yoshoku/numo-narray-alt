@@ -385,6 +385,9 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   if (NA_TYPE(na) != NARRAY_DATA_T) {
     rb_raise(rb_eArgError, "cannot reinitialize a view");
   }
+  if (na_locked_p(self)) {
+    rb_raise(rb_eRuntimeError, "cannot reinitialize an NArray in use by an operation");
+  }
   if (RARRAY_LEN(args) == 1) {
     v = RARRAY_AREF(args, 0);
     if (TYPE(v) != T_ARRAY) {
@@ -403,6 +406,10 @@ static VALUE na_initialize(VALUE self, VALUE args) {
   // Checked again after reading the shape, since its to_int can freeze this array.
   if (OBJ_FROZEN(self)) {
     rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+  }
+  // Also after reading the shape, since its to_int can start a loop over this array.
+  if (na_locked_p(self)) {
+    rb_raise(rb_eRuntimeError, "cannot reinitialize an NArray in use by an operation");
   }
   na_setup(self, ndim, shape);
 
@@ -849,6 +856,49 @@ void na_release_lock(VALUE self) {
   }
 }
 
+narray_data_t* na_data_holder(VALUE self) {
+  narray_t* na;
+
+  GetNArray(self, na);
+  if (NA_TYPE(na) == NARRAY_VIEW_T) {
+    GetNArray(NA_VIEW_DATA(na), na);
+  }
+  if (NA_TYPE(na) != NARRAY_DATA_T) {
+    rb_raise(rb_eRuntimeError, "invalid NA_TYPE: %d", NA_TYPE(na));
+  }
+  return (narray_data_t*)na;
+}
+
+void na_lock(narray_data_t* na) {
+  RUBY_ATOMIC_FETCH_ADD(na->lock, 1);
+}
+
+void na_unlock(narray_data_t* na) {
+  if (RUBY_ATOMIC_FETCH_SUB(na->lock, 1) == 0) {
+    rb_bug("na_unlock on an NArray that no loop holds");
+  }
+}
+
+int na_locked_p(VALUE self) {
+  return RUBY_ATOMIC_FETCH_ADD(na_data_holder(self)->lock, 0) > 0;
+}
+
+VALUE na_data_source(VALUE self) {
+  narray_t* na;
+
+  GetNArray(self, na);
+  if (NA_TYPE(na) == NARRAY_VIEW_T) {
+    self = NA_VIEW_DATA(na);
+    GetNArray(self, na);
+  }
+  // A frozen array is never written, so its data is never copied off the String.
+  if (NA_TYPE(na) != NARRAY_DATA_T || OBJ_FROZEN(self) || NA_DATA_PTR(na) == NULL ||
+      NA_DATA_OWNED(na)) {
+    return Qnil;
+  }
+  return rb_ivar_get(self, id_source);
+}
+
 /* method: size() -- returns the total number of typeents */
 static VALUE na_size(VALUE self) {
   narray_t* na;
@@ -877,7 +927,8 @@ static VALUE na_empty_p(VALUE self) {
 }
 
 /*
-  Release memory for array data. Ignored for NArray-view.
+  Release memory for array data. Ignored for NArray-view, and while an
+  operation walks the array.
   This method is useful to free memory of referenced (i.e., GC does not work)
   but unused NArray object.
   @overload free
@@ -890,6 +941,11 @@ static VALUE na_free(VALUE self) {
 
   switch (NA_TYPE(na)) {
   case NARRAY_DATA_T:
+    // Not raised, since a loop left suspended in a Fiber that is never resumed,
+    // as Enumerable#zip leaves one, keeps its hold for good.
+    if (na_locked_p(self)) {
+      break;
+    }
     ptr = NA_DATA_PTR(na);
     if (ptr != NULL) {
       NA_DATA_PTR(na) = NULL;
@@ -1512,7 +1568,9 @@ static VALUE nary_store_binary(int argc, VALUE* argv, VALUE self) {
     }
   }
 
-  if (OBJ_FROZEN(vstr) && na->type != NARRAY_VIEW_T) {
+  // Taking the String in place of the data lets the data go, so a loop holding it
+  // gets a copy instead.
+  if (OBJ_FROZEN(vstr) && na->type != NARRAY_VIEW_T && !na_locked_p(self)) {
     na_set_pointer(self, RSTRING_PTR(vstr) + offset, byte_size);
     rb_ivar_set(self, id_source, vstr);
   } else {
