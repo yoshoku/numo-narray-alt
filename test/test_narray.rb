@@ -2903,6 +2903,165 @@ class NArrayTest < NArrayTestBase
     assert_equal([0.0, 1.0], v.to_a)
   end
 
+  def test_an_array_a_loop_is_walking_keeps_its_data
+    a = Numo::DFloat.new(8).seq
+    [a, a[2..5]].each do |walked|
+      walked.each do
+        a.free
+        err = assert_raises(RuntimeError) { a.send(:initialize, [4096]) }
+        assert_match(/in use by an operation/, err.message)
+        err = assert_raises(RuntimeError) { a.marshal_load([1, [8], 0, "\0" * 64]) }
+        assert_match(/in use by an operation/, err.message)
+      end
+    end
+    assert_equal([8], a.shape)
+    assert_equal((0...8).map(&:to_f), a.to_a)
+  end
+
+  def test_initialize_refuses_a_loop_started_while_reading_the_shape
+    a = Numo::DFloat.new(8).seq
+    fiber = Fiber.new { a.each { Fiber.yield } }
+    size = Object.new
+    size.define_singleton_method(:to_int) do
+      fiber.resume
+      4096
+    end
+    assert_raises(RuntimeError) { a.send(:initialize, [size]) }
+    fiber.resume while fiber.alive?
+    assert_equal((0...8).map(&:to_f), a.to_a)
+  end
+
+  def test_initialize_refuses_a_held_array_before_reading_the_shape
+    a = Numo::DFloat.new(4).seq
+    read = false
+    size = Object.new
+    size.define_singleton_method(:to_int) do
+      read = true
+      4
+    end
+    a.each_with_index do |_, i|
+      assert_raises(RuntimeError) { a.send(:initialize, [size]) } if i.zero?
+    end
+    refute(read)
+  end
+
+  def test_an_element_cannot_free_the_robject_array_its_operation_walks
+    a = Numo::RObject.new(4).store([1, 2, 3, 4])
+    frees = Object.new
+    frees.define_singleton_method(:+) do |_|
+      a.free
+      1
+    end
+    a[0] = frees
+    assert_equal([1, 3, 4, 5], (a + 1).to_a)
+    assert_equal(frees, a[0])
+    assert_equal([2, 3, 4], a[1..3].to_a)
+  end
+
+  def test_the_hold_on_an_array_lasts_as_long_as_its_loops
+    a = Numo::DFloat.new(4).seq
+    a.each do |x|
+      a.each { nil }
+      assert_raises(RuntimeError) { a.send(:initialize, [4]) } if x.zero?
+    end
+    assert_raises(IndexError) { a.each { |x| raise IndexError if x == 1 } }
+    fiber = Fiber.new { a.each { Fiber.yield } }
+    fiber.resume
+    assert_raises(RuntimeError) { a.send(:initialize, [4]) }
+    fiber.resume while fiber.alive?
+    a.send(:initialize, [4])
+    a.free
+    assert_raises(RuntimeError) { a.to_a }
+
+    b = Numo::DFloat.new(4).seq
+    (1..4).zip(b)
+    b.free
+    assert_equal([0.0, 1.0, 2.0, 3.0], b.to_a)
+  end
+
+  def test_a_loop_keeps_the_string_an_array_shares_when_a_write_copies_it
+    script = <<~RUBY
+      require "numo/narray"
+      def make(source)
+        string = [1.0, 2.0].pack("d*").freeze
+        source[:string] = string
+        Numo::DFloat.from_binary(string)
+      end
+      source = ObjectSpace::WeakMap.new
+      a = make(source)
+      alive = []
+      a.each_with_index do |_, i|
+        next unless i.zero?
+        a[0] = 9
+        GC.start
+        alive << source.key?(:string)
+      end
+      print [alive, a.to_a].inspect
+    RUBY
+    status, output = run_ruby_in_child(script)
+    assert_predicate(status, :success?)
+    assert_equal('[[true], [9.0, 2.0]]', output)
+  end
+
+  # The GC finds objects through stale stack slots, which the rest of a test run
+  # leaves behind, so what it collects is checked in a fresh process.
+  def run_ruby_in_child(script)
+    includes = $LOAD_PATH.map { |p| "-I#{p}" }
+    r, w = IO.pipe
+    pid = Process.spawn(RbConfig.ruby, *includes, '-e', script, out: w, err: File::NULL)
+    w.close
+    reader = Thread.new { r.read }
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
+    until Process.waitpid(pid, Process::WNOHANG)
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        Process.kill('KILL', pid)
+        Process.waitpid(pid)
+        reader.kill
+        flunk('the child did not finish in 60 seconds')
+      end
+      sleep 0.05
+    end
+    [Process.last_status, reader.value]
+  end
+
+  def test_an_operation_gives_back_its_holds_before_extracting_its_results
+    a = Numo::Int64[2**62, (2**62) + 5]
+    GC.stress = true
+    results = Array.new(3) { a.minmax }
+    GC.stress = false
+    assert_equal([[2**62, (2**62) + 5]] * 3, results)
+  ensure
+    GC.stress = false
+  end
+
+  def test_a_store_lets_go_of_each_row_once_it_is_read
+    row = Numo::DFloat[1, 2]
+    dst = Numo::DFloat.new(2, 2)
+    frees = Class.new(Numeric) do
+      define_method(:to_f) do
+        row.free
+        3.0
+      end
+    end
+    dst.store([row, [frees.new, 4.0]])
+    assert_equal([[1.0, 2.0], [3.0, 4.0]], dst.to_a)
+    assert_raises(RuntimeError) { row.to_a }
+  end
+
+  def test_store_binary_copies_a_frozen_string_into_an_array_a_loop_is_walking
+    a = Numo::DFloat.new(4).seq
+    bytes = [10.0, 20.0, 30.0, 40.0].pack('d*').freeze
+    seen = []
+    a.each do |x|
+      seen << x
+      a.store_binary(bytes) if x.zero?
+    end
+    assert_equal([0.0, 20.0, 30.0, 40.0], seen)
+    a[0] = 1
+    assert_equal([1.0, 20.0, 30.0, 40.0], a.to_a)
+    assert_equal([10.0, 20.0, 30.0, 40.0], bytes.unpack('d*'))
+  end
+
   def test_reshape_unfixed_dimension
     a = Numo::DFloat.new(6).seq
     assert_equal([2, 3], a.reshape(2, nil).shape)
