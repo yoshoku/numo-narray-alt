@@ -1718,6 +1718,11 @@ class NArrayTest < NArrayTestBase
     assert_equal([8, 27], (a**Numo::Int32.cast(3)).to_a)
     assert_equal([1], (Numo::RObject[1]**(2**31)).to_a)
     assert_equal([4, 8], (2**a).to_a)
+
+    [a**3, a**-2, a**Numo::Int32[3, 4]].each { |b| assert_kind_of(Numo::RObject, b) }
+    assert_equal([Integer, Integer], (a**3).to_a.map(&:class))
+    assert_equal([Rational, Rational], (a**-2).to_a.map(&:class))
+    assert_equal([Integer, Integer], (a**Numo::Int32[3, 4]).to_a.map(&:class))
   end
 
   def test_eye
