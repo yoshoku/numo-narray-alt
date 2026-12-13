@@ -3054,9 +3054,7 @@ class NArrayTest < NArrayTestBase
       end
       print [alive, a.to_a].inspect
     RUBY
-    status, output = run_ruby_in_child(script)
-    assert_predicate(status, :success?)
-    assert_equal('[[true], [9.0, 2.0]]', output)
+    assert_equal('[[true], [9.0, 2.0]]', run_ruby_in_child(script))
   end
 
   def test_writes_and_a_larger_shape_let_go_of_the_string_an_array_shared
@@ -3078,21 +3076,25 @@ class NArrayTest < NArrayTestBase
   # leaves behind, so what it collects is checked in a fresh process.
   def run_ruby_in_child(script)
     includes = $LOAD_PATH.map { |p| "-I#{p}" }
-    r, w = IO.pipe
-    pid = Process.spawn(RbConfig.ruby, *includes, '-e', script, out: w, err: File::NULL)
-    w.close
-    reader = Thread.new { r.read }
+    out_r, out_w = IO.pipe
+    err_r, err_w = IO.pipe
+    pid = Process.spawn(RbConfig.ruby, *includes, '-e', script, out: out_w, err: err_w)
+    out_w.close
+    err_w.close
+    readers = [out_r, err_r].map { |r| Thread.new { r.read } }
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
     until Process.waitpid(pid, Process::WNOHANG)
       if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
         Process.kill('KILL', pid)
         Process.waitpid(pid)
-        reader.kill
+        readers.each(&:kill)
         flunk('the child did not finish in 60 seconds')
       end
       sleep 0.05
     end
-    [Process.last_status, reader.value]
+    output, errors = readers.map(&:value)
+    assert_predicate(Process.last_status, :success?, errors)
+    output
   end
 
   def test_an_operation_gives_back_its_holds_before_extracting_its_results
