@@ -449,7 +449,9 @@ static void ndloop_unlock_arg(na_md_loop_t* lp, int j) {
 // between the elements, which must not let that data go. Taken before reading
 // the pointer, since that can run allocate, which is Ruby too.
 static void ndloop_lock_arg(na_md_loop_t* lp, int j, VALUE vna) {
-  ndloop_unlock_arg(lp, j);
+  if (lp->xargs[j].lock != NULL) {
+    rb_bug("ndloop: argument %d is already held", j);
+  }
   lp->xargs[j].lock = na_data_holder(vna);
   na_lock(lp->xargs[j].lock);
 }
