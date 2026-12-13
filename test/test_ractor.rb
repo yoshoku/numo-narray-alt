@@ -52,6 +52,13 @@ class NArrayRactorTest < NArrayTestBase
     end
   end
 
+  def test_loops_in_ractors_give_back_what_they_hold
+    a = Ractor.make_shareable(Numo::DFloat.new(4).seq)
+    rs = Array.new(4) { Ractor.new(a) { |x| 2000.times { x + x } } }
+    rs.each { |r| defined_value? ? r.value : r.take }
+    assert_equal([0.0, 2.0, 4.0, 6.0], (a + a).to_a)
+  end
+
   def random_array(dtype, n = 1000)
     case dtype
     when Numo::DFloat, Numo::SFloat, Numo::DComplex, Numo::SComplex

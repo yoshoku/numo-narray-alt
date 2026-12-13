@@ -270,6 +270,7 @@ static VALUE dcomplex_s_alloc_func(VALUE klass) {
   na->base.reduce = INT2FIX(0);
   na->ptr = NULL;
   na->owned = FALSE;
+  na->lock = 0;
   return TypedData_Wrap_Struct(klass, &dcomplex_data_type, (void*)na);
 }
 
