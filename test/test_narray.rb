@@ -3024,15 +3024,12 @@ class NArrayTest < NArrayTestBase
     fiber = Fiber.new { a.each { Fiber.yield } }
     fiber.resume
     assert_raises(RuntimeError) { a.send(:initialize, [4]) }
+    a.free
+    assert_equal([0.0, 1.0, 2.0, 3.0], a.to_a)
     fiber.resume while fiber.alive?
     a.send(:initialize, [4])
     a.free
     assert_raises(RuntimeError) { a.to_a }
-
-    b = Numo::DFloat.new(4).seq
-    (1..4).zip(b)
-    b.free
-    assert_equal([0.0, 1.0, 2.0, 3.0], b.to_a)
   end
 
   def test_a_loop_keeps_the_string_an_array_shares_when_a_write_copies_it
