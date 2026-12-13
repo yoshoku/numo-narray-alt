@@ -942,7 +942,9 @@ static VALUE na_empty_p(VALUE self) {
 
 /*
   Release memory for array data. Ignored for NArray-view, and while an
-  operation walks the array.
+  operation walks the array. An operation stopped partway by Enumerator#next,
+  as Enumerable#zip does, walks the array for good unless it is resumed to the
+  end.
   This method is useful to free memory of referenced (i.e., GC does not work)
   but unused NArray object.
   @overload free
