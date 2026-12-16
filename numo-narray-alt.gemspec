@@ -18,7 +18,6 @@ Gem::Specification.new do |spec| # rubocop:disable Metrics/BlockLength
   spec.name          = 'numo-narray-alt'
   spec.version       = NARRAY_VERSION
   spec.authors       = ['yoshoku']
-  spec.email         = ['yoshoku@outlook.com']
   spec.description   = <<~DESC
     Numo::NArray Alternative is a project forked from Numo::NArray.
     The project aims to support the latest Ruby features,
