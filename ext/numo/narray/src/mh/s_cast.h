@@ -47,7 +47,7 @@
 
 #define DEF_NARRAY_ROBJ_S_CAST_METHOD_FUNC()                                                   \
   DEF_CAST_ARRAY_FUNC(robject, numo_cRObject)                                                  \
-  static VALUE robject_s_cast(VALUE type, VALUE obj) {                                         \
+  static VALUE robject_s_cast(VALUE, VALUE obj) {                                         \
     if (rb_obj_class(obj) == numo_cRObject) {                                                  \
       return obj;                                                                              \
     }                                                                                          \

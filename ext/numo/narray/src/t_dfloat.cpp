@@ -288,6 +288,18 @@ DEF_NARRAY_FLT_EXP_METHOD_FUNC(dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_EXP2_METHOD_FUNC(dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_EXP10_METHOD_FUNC(dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_SIN_METHOD_FUNC(dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(csc, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(sec, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(cot, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(csch, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(sech, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(coth, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acsc, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(asec, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acot, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acsch, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(asech, dfloat, numo_cDFloat)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acoth, dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_COS_METHOD_FUNC(dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_TAN_METHOD_FUNC(dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_ASIN_METHOD_FUNC(dfloat, numo_cDFloat)
@@ -310,7 +322,7 @@ DEF_NARRAY_FLT_LDEXP_METHOD_FUNC(dfloat, numo_cDFloat)
 DEF_NARRAY_FLT_FREXP_METHOD_FUNC(dfloat, numo_cDFloat)
 
 static size_t dfloat_memsize(const void* ptr) {
-  size_t size = sizeof(narray_data_t);
+  size_t size = sizeof(numo::array_buffer);
   const narray_data_t* na = (const narray_data_t*)ptr;
 
   assert(na->base.type == NARRAY_DATA_T);
@@ -353,20 +365,14 @@ static narray_type_info_t dfloat_info = {
 
 };
 
-static const rb_data_type_t dfloat_data_type = {
-  "Numo::DFloat",
-  {
-    0,
-    dfloat_free,
-    dfloat_memsize,
-  },
-  &na_data_type,
-  &dfloat_info,
-  RUBY_TYPED_FROZEN_SHAREABLE, // flags
-};
+static const rb_data_type_t dfloat_data_type = numo::data_type(
+  "Numo::DFloat", nullptr, dfloat_free, dfloat_memsize,
+  &numo::locked_buffer_type, &dfloat_info, RUBY_TYPED_FROZEN_SHAREABLE
+);
 
 static VALUE dfloat_s_alloc_func(VALUE klass) {
-  narray_data_t* na = ALLOC(narray_data_t);
+  auto* buffer = ZALLOC(numo::array_buffer);
+  narray_data_t* na = &buffer->data;
 
   na->base.ndim = 0;
   na->base.type = NARRAY_DATA_T;
@@ -390,7 +396,7 @@ static VALUE dfloat_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc2(na->size, sizeof(dtype));
+      ptr = static_cast<char*>(xmalloc2(na->size, sizeof(dtype)));
 
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;
@@ -1259,6 +1265,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of sqrt(x).
    */
   rb_define_module_function(mTM, "sqrt", dfloat_math_s_sqrt, 1);
+  rb_define_singleton_method(cT, "sqrt", dfloat_math_s_sqrt, 1);
   /**
    * Calculate cbrt(x).
    * @overload cbrt(x)
@@ -1266,6 +1273,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of cbrt(x).
    */
   rb_define_module_function(mTM, "cbrt", dfloat_math_s_cbrt, 1);
+  rb_define_singleton_method(cT, "cbrt", dfloat_math_s_cbrt, 1);
   /**
    * Calculate log(x).
    * @overload log(x)
@@ -1273,6 +1281,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of log(x).
    */
   rb_define_module_function(mTM, "log", dfloat_math_s_log, 1);
+  rb_define_singleton_method(cT, "log", dfloat_math_s_log, 1);
   /**
    * Calculate log2(x).
    * @overload log2(x)
@@ -1280,6 +1289,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of log2(x).
    */
   rb_define_module_function(mTM, "log2", dfloat_math_s_log2, 1);
+  rb_define_singleton_method(cT, "log2", dfloat_math_s_log2, 1);
   /**
    * Calculate log10(x).
    * @overload log10(x)
@@ -1287,6 +1297,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of log10(x).
    */
   rb_define_module_function(mTM, "log10", dfloat_math_s_log10, 1);
+  rb_define_singleton_method(cT, "log10", dfloat_math_s_log10, 1);
   /**
    * Calculate exp(x).
    * @overload exp(x)
@@ -1294,6 +1305,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of exp(x).
    */
   rb_define_module_function(mTM, "exp", dfloat_math_s_exp, 1);
+  rb_define_singleton_method(cT, "exp", dfloat_math_s_exp, 1);
   /**
    * Calculate exp2(x).
    * @overload exp2(x)
@@ -1301,6 +1313,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of exp2(x).
    */
   rb_define_module_function(mTM, "exp2", dfloat_math_s_exp2, 1);
+  rb_define_singleton_method(cT, "exp2", dfloat_math_s_exp2, 1);
   /**
    * Calculate exp10(x).
    * @overload exp10(x)
@@ -1308,6 +1321,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of exp10(x).
    */
   rb_define_module_function(mTM, "exp10", dfloat_math_s_exp10, 1);
+  rb_define_singleton_method(cT, "exp10", dfloat_math_s_exp10, 1);
   /**
    * Calculate sin(x).
    * @overload sin(x)
@@ -1315,6 +1329,31 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of sin(x).
    */
   rb_define_module_function(mTM, "sin", dfloat_math_s_sin, 1);
+  rb_define_singleton_method(cT, "sin", dfloat_math_s_sin, 1);
+  rb_define_module_function(mTM, "csc", dfloat_math_s_csc, 1);
+  rb_define_singleton_method(cT, "csc", dfloat_math_s_csc, 1);
+  rb_define_module_function(mTM, "sec", dfloat_math_s_sec, 1);
+  rb_define_singleton_method(cT, "sec", dfloat_math_s_sec, 1);
+  rb_define_module_function(mTM, "cot", dfloat_math_s_cot, 1);
+  rb_define_singleton_method(cT, "cot", dfloat_math_s_cot, 1);
+  rb_define_module_function(mTM, "csch", dfloat_math_s_csch, 1);
+  rb_define_singleton_method(cT, "csch", dfloat_math_s_csch, 1);
+  rb_define_module_function(mTM, "sech", dfloat_math_s_sech, 1);
+  rb_define_singleton_method(cT, "sech", dfloat_math_s_sech, 1);
+  rb_define_module_function(mTM, "coth", dfloat_math_s_coth, 1);
+  rb_define_singleton_method(cT, "coth", dfloat_math_s_coth, 1);
+  rb_define_module_function(mTM, "acsc", dfloat_math_s_acsc, 1);
+  rb_define_singleton_method(cT, "acsc", dfloat_math_s_acsc, 1);
+  rb_define_module_function(mTM, "asec", dfloat_math_s_asec, 1);
+  rb_define_singleton_method(cT, "asec", dfloat_math_s_asec, 1);
+  rb_define_module_function(mTM, "acot", dfloat_math_s_acot, 1);
+  rb_define_singleton_method(cT, "acot", dfloat_math_s_acot, 1);
+  rb_define_module_function(mTM, "acsch", dfloat_math_s_acsch, 1);
+  rb_define_singleton_method(cT, "acsch", dfloat_math_s_acsch, 1);
+  rb_define_module_function(mTM, "asech", dfloat_math_s_asech, 1);
+  rb_define_singleton_method(cT, "asech", dfloat_math_s_asech, 1);
+  rb_define_module_function(mTM, "acoth", dfloat_math_s_acoth, 1);
+  rb_define_singleton_method(cT, "acoth", dfloat_math_s_acoth, 1);
   /**
    * Calculate cos(x).
    * @overload cos(x)
@@ -1322,6 +1361,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of cos(x).
    */
   rb_define_module_function(mTM, "cos", dfloat_math_s_cos, 1);
+  rb_define_singleton_method(cT, "cos", dfloat_math_s_cos, 1);
   /**
    * Calculate tan(x).
    * @overload tan(x)
@@ -1329,6 +1369,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of tan(x).
    */
   rb_define_module_function(mTM, "tan", dfloat_math_s_tan, 1);
+  rb_define_singleton_method(cT, "tan", dfloat_math_s_tan, 1);
   /**
    * Calculate asin(x).
    * @overload asin(x)
@@ -1336,6 +1377,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of asin(x).
    */
   rb_define_module_function(mTM, "asin", dfloat_math_s_asin, 1);
+  rb_define_singleton_method(cT, "asin", dfloat_math_s_asin, 1);
   /**
    * Calculate acos(x).
    * @overload acos(x)
@@ -1343,6 +1385,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of acos(x).
    */
   rb_define_module_function(mTM, "acos", dfloat_math_s_acos, 1);
+  rb_define_singleton_method(cT, "acos", dfloat_math_s_acos, 1);
   /**
    * Calculate atan(x).
    * @overload atan(x)
@@ -1350,6 +1393,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of atan(x).
    */
   rb_define_module_function(mTM, "atan", dfloat_math_s_atan, 1);
+  rb_define_singleton_method(cT, "atan", dfloat_math_s_atan, 1);
   /**
    * Calculate sinh(x).
    * @overload sinh(x)
@@ -1357,6 +1401,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of sinh(x).
    */
   rb_define_module_function(mTM, "sinh", dfloat_math_s_sinh, 1);
+  rb_define_singleton_method(cT, "sinh", dfloat_math_s_sinh, 1);
   /**
    * Calculate cosh(x).
    * @overload cosh(x)
@@ -1364,6 +1409,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of cosh(x).
    */
   rb_define_module_function(mTM, "cosh", dfloat_math_s_cosh, 1);
+  rb_define_singleton_method(cT, "cosh", dfloat_math_s_cosh, 1);
   /**
    * Calculate tanh(x).
    * @overload tanh(x)
@@ -1371,6 +1417,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of tanh(x).
    */
   rb_define_module_function(mTM, "tanh", dfloat_math_s_tanh, 1);
+  rb_define_singleton_method(cT, "tanh", dfloat_math_s_tanh, 1);
   /**
    * Calculate asinh(x).
    * @overload asinh(x)
@@ -1378,6 +1425,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of asinh(x).
    */
   rb_define_module_function(mTM, "asinh", dfloat_math_s_asinh, 1);
+  rb_define_singleton_method(cT, "asinh", dfloat_math_s_asinh, 1);
   /**
    * Calculate acosh(x).
    * @overload acosh(x)
@@ -1385,6 +1433,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of acosh(x).
    */
   rb_define_module_function(mTM, "acosh", dfloat_math_s_acosh, 1);
+  rb_define_singleton_method(cT, "acosh", dfloat_math_s_acosh, 1);
   /**
    * Calculate atanh(x).
    * @overload atanh(x)
@@ -1392,6 +1441,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of atanh(x).
    */
   rb_define_module_function(mTM, "atanh", dfloat_math_s_atanh, 1);
+  rb_define_singleton_method(cT, "atanh", dfloat_math_s_atanh, 1);
   /**
    * Calculate sinc(x).
    * @overload sinc(x)
@@ -1399,6 +1449,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of sinc(x).
    */
   rb_define_module_function(mTM, "sinc", dfloat_math_s_sinc, 1);
+  rb_define_singleton_method(cT, "sinc", dfloat_math_s_sinc, 1);
   /**
    * Calculate atan2(a1,a2).
    * @overload atan2(a1,a2)
@@ -1407,6 +1458,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] atan2(a1,a2).
    */
   rb_define_module_function(mTM, "atan2", dfloat_math_s_atan2, 2);
+  rb_define_singleton_method(cT, "atan2", dfloat_math_s_atan2, 2);
   /**
    * Calculate hypot(a1,a2).
    * @overload hypot(a1,a2)
@@ -1415,6 +1467,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] hypot(a1,a2).
    */
   rb_define_module_function(mTM, "hypot", dfloat_math_s_hypot, 2);
+  rb_define_singleton_method(cT, "hypot", dfloat_math_s_hypot, 2);
   /**
    * Calculate erf(x).
    * @overload erf(x)
@@ -1422,6 +1475,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of erf(x).
    */
   rb_define_module_function(mTM, "erf", dfloat_math_s_erf, 1);
+  rb_define_singleton_method(cT, "erf", dfloat_math_s_erf, 1);
   /**
    * Calculate erfc(x).
    * @overload erfc(x)
@@ -1429,6 +1483,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of erfc(x).
    */
   rb_define_module_function(mTM, "erfc", dfloat_math_s_erfc, 1);
+  rb_define_singleton_method(cT, "erfc", dfloat_math_s_erfc, 1);
   /**
    * Calculate log1p(x).
    * @overload log1p(x)
@@ -1436,6 +1491,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of log1p(x).
    */
   rb_define_module_function(mTM, "log1p", dfloat_math_s_log1p, 1);
+  rb_define_singleton_method(cT, "log1p", dfloat_math_s_log1p, 1);
   /**
    * Calculate expm1(x).
    * @overload expm1(x)
@@ -1443,6 +1499,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] result of expm1(x).
    */
   rb_define_module_function(mTM, "expm1", dfloat_math_s_expm1, 1);
+  rb_define_singleton_method(cT, "expm1", dfloat_math_s_expm1, 1);
   /**
    * Calculate ldexp(a1,a2).
    * @overload ldexp(a1,a2)
@@ -1451,6 +1508,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat] ldexp(a1,a2).
    */
   rb_define_module_function(mTM, "ldexp", dfloat_math_s_ldexp, 2);
+  rb_define_singleton_method(cT, "ldexp", dfloat_math_s_ldexp, 2);
   /**
    * split the number x into a normalized fraction and an exponent.
    * Returns [mantissa, exponent], where x = mantissa * 2**exponent.
@@ -1460,6 +1518,7 @@ void Init_numo_dfloat(void) {
    *   @return [Numo::DFloat,Numo::Int32]  mantissa and exponent.
    */
   rb_define_module_function(mTM, "frexp", dfloat_math_s_frexp, 1);
+  rb_define_singleton_method(cT, "frexp", dfloat_math_s_frexp, 1);
 
   //  how to do this?
   // rb_extend_object(cT, mTM);

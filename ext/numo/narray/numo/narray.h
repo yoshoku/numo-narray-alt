@@ -86,7 +86,7 @@ typedef uint64_t u_int64_t;
 #define PRIu64 "llu"
 #endif
 #else
-#error---->> numo/narray requires 8-byte integer. <<----
+#error ---->> numo/narray requires 8-byte integer. <<----
 #endif
 
 #if SIZEOF_LONG == 4
@@ -117,10 +117,10 @@ typedef uint64_t u_int64_t;
 #define PRIu32 "u"
 #endif
 #else
-#error---->> numo/narray requires 4-byte integer. <<----
+#error ---->> numo/narray requires 4-byte integer. <<----
 #endif
 
-#ifndef HAVE_TYPE_BOOL
+#if !defined(HAVE_TYPE_BOOL) && !defined(__cplusplus)
 typedef int bool;
 #endif
 #ifndef FALSE   /* in case these macros already exist */
@@ -143,7 +143,6 @@ typedef int fortran_integer;
 
 extern int na_debug_flag;
 
-#ifndef NARRAY_C
 extern VALUE numo_cNArray;
 extern VALUE rb_mNumo;
 extern VALUE nary_eCastError;
@@ -152,9 +151,6 @@ extern VALUE nary_eOperationError;
 extern VALUE nary_eDimensionError;
 extern VALUE nary_eValueError;
 extern const rb_data_type_t na_data_type;
-
-// EXTERN const int na_sizeof[NA_NTYPES+1];
-#endif
 
 #define cNArray numo_cNArray
 #define mNumo rb_mNumo
@@ -479,6 +475,48 @@ typedef unsigned int BIT_DIGIT;
 { /* satisfy cc-mode */
 #endif
 } /* extern "C" { */
+
+#if __cplusplus >= 202002L
+#include <atomic>
+
+namespace numo {
+
+// The public narray_data_t remains the first member of this private allocation.
+struct array_buffer {
+  narray_data_t data;
+  alignas(std::atomic_ref<unsigned int>::required_alignment) unsigned int reader_pid;
+  alignas(std::atomic_ref<unsigned int>::required_alignment) unsigned int writers;
+
+  std::atomic_ref<unsigned int> active_reader() {
+    return std::atomic_ref(reader_pid);
+  }
+  std::atomic_ref<unsigned int> active_writers() {
+    return std::atomic_ref(writers);
+  }
+};
+
+extern const rb_data_type_t locked_buffer_type;
+array_buffer* get_buffer(VALUE array);
+bool try_lock_buffer(array_buffer& buffer);
+void unlock_buffer(array_buffer& buffer);
+
+constexpr rb_data_type_t data_type(
+  const char* name, void (*mark)(void*), void (*free_data)(void*),
+  size_t (*memsize)(const void*), const rb_data_type_t* parent, void* data, VALUE flags
+) {
+  rb_data_type_t type{};
+  type.wrap_struct_name = name;
+  type.function.dmark = mark;
+  type.function.dfree = free_data;
+  type.function.dsize = memsize;
+  type.parent = parent;
+  type.data = data;
+  type.flags = flags;
+  return type;
+}
+
+} // namespace numo
+#endif
 #endif
 
 #endif /* ifndef NARRAY_H */

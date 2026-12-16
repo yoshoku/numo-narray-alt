@@ -228,17 +228,10 @@ static narray_type_info_t int16_info = {
 
 };
 
-static const rb_data_type_t int16_data_type = {
-  "Numo::Int16",
-  {
-    0,
-    int16_free,
-    int16_memsize,
-  },
-  &na_data_type,
-  &int16_info,
-  RUBY_TYPED_FROZEN_SHAREABLE, // flags
-};
+static const rb_data_type_t int16_data_type = numo::data_type(
+  "Numo::Int16", nullptr, int16_free, int16_memsize,
+  &na_data_type, &int16_info, RUBY_TYPED_FROZEN_SHAREABLE
+);
 
 static VALUE int16_s_alloc_func(VALUE klass) {
   narray_data_t* na = ALLOC(narray_data_t);
@@ -265,7 +258,7 @@ static VALUE int16_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc2(na->size, sizeof(dtype));
+      ptr = static_cast<char*>(xmalloc2(na->size, sizeof(dtype)));
 
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;

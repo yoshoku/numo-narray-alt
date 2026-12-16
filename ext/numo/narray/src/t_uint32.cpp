@@ -228,17 +228,10 @@ static narray_type_info_t uint32_info = {
 
 };
 
-static const rb_data_type_t uint32_data_type = {
-  "Numo::UInt32",
-  {
-    0,
-    uint32_free,
-    uint32_memsize,
-  },
-  &na_data_type,
-  &uint32_info,
-  RUBY_TYPED_FROZEN_SHAREABLE, // flags
-};
+static const rb_data_type_t uint32_data_type = numo::data_type(
+  "Numo::UInt32", nullptr, uint32_free, uint32_memsize,
+  &na_data_type, &uint32_info, RUBY_TYPED_FROZEN_SHAREABLE
+);
 
 static VALUE uint32_s_alloc_func(VALUE klass) {
   narray_data_t* na = ALLOC(narray_data_t);
@@ -265,7 +258,7 @@ static VALUE uint32_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc2(na->size, sizeof(dtype));
+      ptr = static_cast<char*>(xmalloc2(na->size, sizeof(dtype)));
 
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;

@@ -7,7 +7,7 @@
     char* p1;                                                                                  \
     ssize_t s1;                                                                                \
     size_t* idx1;                                                                              \
-    tDType* x;                                                                                 \
+    const char* x;                                                                                 \
     VALUE y;                                                                                   \
     volatile VALUE a;                                                                          \
     VALUE fmt = lp->option;                                                                    \
@@ -19,14 +19,14 @@
     rb_ary_push(lp->args[1].value, a);                                                         \
     if (idx1) {                                                                                \
       for (size_t i = 0; i < n; i++) {                                                         \
-        x = (tDType*)(p1 + *idx1);                                                             \
+        x = p1 + *idx1;                                                             \
         idx1++;                                                                                \
         y = format_##tDType(fmt, x);                                                           \
         rb_ary_push(a, y);                                                                     \
       }                                                                                        \
     } else {                                                                                   \
       for (size_t i = 0; i < n; i++) {                                                         \
-        x = (tDType*)p1;                                                                       \
+        x = p1;                                                                       \
         p1 += s1;                                                                              \
         y = format_##tDType(fmt, x);                                                           \
         rb_ary_push(a, y);                                                                     \

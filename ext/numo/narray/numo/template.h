@@ -7,7 +7,9 @@
 #define TEMPLATE_H
 
 #define INIT_COUNTER(lp, c)                                                                    \
-  { c = (lp)->n[0]; }
+  {                                                                                            \
+    c = (lp)->n[0];                                                                            \
+  }
 
 #define NDL_CNT(lp) ((lp)->n[0])
 #define NDL_PTR(lp, i) ((lp)->args[i].ptr + (lp)->args[i].iter[0].pos)
@@ -30,7 +32,9 @@
   }
 
 #define INIT_ELMSIZE(lp, i, es)                                                                \
-  { es = ((lp)->args[i]).elmsz; }
+  {                                                                                            \
+    es = ((lp)->args[i]).elmsz;                                                                \
+  }
 
 #define INIT_PTR_BIT(lp, i, ad, ps, st)                                                        \
   {                                                                                            \
@@ -48,32 +52,39 @@
   }
 
 #define GET_DATA(ptr, type, val)                                                               \
-  { val = *(type*)(ptr); }
+  {                                                                                            \
+    type numo_data_value;                                                                    \
+    memcpy(&numo_data_value, (ptr), sizeof(type));                                           \
+    (val) = numo_data_value;                                                                 \
+  }
 
 #define SET_DATA(ptr, type, val)                                                               \
-  { *(type*)(ptr) = val; }
+  {                                                                                            \
+    const type data_value = (val);                                                             \
+    memcpy((ptr), &data_value, sizeof(type));                                                  \
+  }
 
 #define GET_DATA_STRIDE(ptr, step, type, val)                                                  \
   {                                                                                            \
-    val = *(type*)(ptr);                                                                       \
+    GET_DATA(ptr, type, val);                                                                \
     ptr += step;                                                                               \
   }
 
 #define GET_DATA_INDEX(ptr, idx, type, val)                                                    \
   {                                                                                            \
-    val = *(type*)(ptr + *idx);                                                                \
+    GET_DATA((ptr) + *(idx), type, val);                                                     \
     idx++;                                                                                     \
   }
 
 #define SET_DATA_STRIDE(ptr, step, type, val)                                                  \
   {                                                                                            \
-    *(type*)(ptr) = val;                                                                       \
+    SET_DATA(ptr, type, val);                                                                  \
     ptr += step;                                                                               \
   }
 
 #define SET_DATA_INDEX(ptr, idx, type, val)                                                    \
   {                                                                                            \
-    *(type*)(ptr + *idx) = val;                                                                \
+    SET_DATA((ptr) + *(idx), type, val);                                                       \
     idx++;                                                                                     \
   }
 

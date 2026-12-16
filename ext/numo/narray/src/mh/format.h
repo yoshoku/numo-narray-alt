@@ -1,27 +1,31 @@
 #ifndef NUMO_NARRAY_MH_FORMAT_H
 #define NUMO_NARRAY_MH_FORMAT_H 1
 
+#include "load_scalar.h"
+
 #define DEF_NARRAY_FORMAT_ELEMENT_FUNC(tDType)                                                 \
-  static VALUE format_##tDType(VALUE fmt, tDType* x) {                                         \
+  static VALUE format_##tDType(VALUE fmt, const char* ptr) {                                         \
+    const auto x = numo::load_scalar<tDType>(ptr);                                          \
     if (NIL_P(fmt)) {                                                                          \
       char s[48];                                                                              \
-      int n = m_sprintf(s, *x);                                                                \
+      int n = m_sprintf(s, x);                                                                \
       return rb_str_new(s, n);                                                                 \
     }                                                                                          \
-    return rb_funcall(fmt, '%', 1, m_data_to_num(*x));                                         \
+    return rb_funcall(fmt, '%', 1, m_data_to_num(x));                                         \
   }
 
 /* robject formats its element without the fixed buffer above: the element is an
    arbitrary Ruby object, so the length of its to_s is not bounded by anything
    this side controls. */
 #define DEF_NARRAY_ROBJ_FORMAT_ELEMENT_FUNC()                                                  \
-  static VALUE format_robject(VALUE fmt, robject* x) {                                         \
+  static VALUE format_robject(VALUE fmt, const char* ptr) {                                         \
+    const auto x = numo::load_scalar<robject>(ptr);                                         \
     if (NIL_P(fmt)) {                                                                          \
-      VALUE v = rb_funcall(*x, id_to_s, 0);                                                    \
+      VALUE v = rb_funcall(x, id_to_s, 0);                                                    \
       StringValue(v);                                                                          \
       return rb_str_new(RSTRING_PTR(v), RSTRING_LEN(v));                                       \
     }                                                                                          \
-    return rb_funcall(fmt, '%', 1, m_data_to_num(*x));                                         \
+    return rb_funcall(fmt, '%', 1, m_data_to_num(x));                                         \
   }
 
 #define DEF_NARRAY_FORMAT_LOOP_METHOD_FUNC(tDType)                                             \
@@ -32,7 +36,7 @@
     ssize_t s1;                                                                                \
     ssize_t s2;                                                                                \
     size_t* idx1;                                                                              \
-    tDType* x;                                                                                 \
+    const char* x;                                                                                 \
     VALUE y;                                                                                   \
     VALUE fmt = lp->option;                                                                    \
                                                                                                \
@@ -42,14 +46,14 @@
                                                                                                \
     if (idx1) {                                                                                \
       for (size_t i = 0; i < n; i++) {                                                         \
-        x = (tDType*)(p1 + *idx1);                                                             \
+        x = p1 + *idx1;                                                             \
         idx1++;                                                                                \
         y = format_##tDType(fmt, x);                                                           \
         SET_DATA_STRIDE(p2, s2, VALUE, y);                                                     \
       }                                                                                        \
     } else {                                                                                   \
       for (size_t i = 0; i < n; i++) {                                                         \
-        x = (tDType*)p1;                                                                       \
+        x = p1;                                                                       \
         p1 += s1;                                                                              \
         y = format_##tDType(fmt, x);                                                           \
         SET_DATA_STRIDE(p2, s2, VALUE, y);                                                     \

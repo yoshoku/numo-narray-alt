@@ -34,7 +34,12 @@ Gem::Specification.new do |spec| # rubocop:disable Metrics/BlockLength
   spec.metadata['documentation_uri'] = "https://gemdocs.org/gems/#{spec.name}/#{spec.version}/"
   spec.metadata['rubygems_mfa_required'] = 'true'
 
-  spec.files         = `git ls-files Gemfile LICENSE README.md Rakefile lib ext numo-narray-alt.gemspec`.split($INPUT_RECORD_SEPARATOR) # rubocop:disable Layout/LineLength
+  spec.files = Dir.glob(%w[
+    Gemfile LICENSE README.md Rakefile numo-narray-alt.gemspec
+    lib/**/*.rb ext/numo/narray/**/*.{cpp,h,def,rb}
+    doc/*.rdoc examples/*.rb test/**/*.rb test/oracles/*.{json,py}
+  ])
+  spec.files.delete('ext/numo/narray/numo/extconf.h')
   spec.executables   = spec.files.grep(%r{^bin/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']
   spec.extensions    = ['ext/numo/narray/extconf.rb']

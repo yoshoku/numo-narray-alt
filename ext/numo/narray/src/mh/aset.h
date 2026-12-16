@@ -1,6 +1,8 @@
 #ifndef NUMO_NARRAY_MH_ASET_H
 #define NUMO_NARRAY_MH_ASET_H 1
 
+#include "load_scalar.h"
+
 /**
  * Convert a data value of obj (with a single element) to dtype.
  */
@@ -21,37 +23,37 @@
         return m_from_sint(b);                                                                 \
       }                                                                                        \
       if (klass == numo_cDFloat) {                                                             \
-        return m_from_real(*(double*)(ptr + pos));                                             \
+        return m_from_real(numo::load_scalar<double>(ptr + pos));                                             \
       }                                                                                        \
       if (klass == numo_cSFloat) {                                                             \
-        return m_from_real(*(float*)(ptr + pos));                                              \
+        return m_from_real(numo::load_scalar<float>(ptr + pos));                                              \
       }                                                                                        \
       if (klass == numo_cInt64) {                                                              \
-        return (tDType)m_from_int64(*(int64_t*)(ptr + pos));                                   \
+        return (tDType)m_from_int64(numo::load_scalar<int64_t>(ptr + pos));                                   \
       }                                                                                        \
       if (klass == numo_cInt32) {                                                              \
-        return m_from_int32(*(int32_t*)(ptr + pos));                                           \
+        return m_from_int32(numo::load_scalar<int32_t>(ptr + pos));                                           \
       }                                                                                        \
       if (klass == numo_cInt16) {                                                              \
-        return m_from_sint(*(int16_t*)(ptr + pos));                                            \
+        return m_from_sint(numo::load_scalar<int16_t>(ptr + pos));                                            \
       }                                                                                        \
       if (klass == numo_cInt8) {                                                               \
-        return m_from_sint(*(int8_t*)(ptr + pos));                                             \
+        return m_from_sint(numo::load_scalar<int8_t>(ptr + pos));                                             \
       }                                                                                        \
       if (klass == numo_cUInt64) {                                                             \
-        return (tDType)m_from_uint64(*(u_int64_t*)(ptr + pos));                                \
+        return (tDType)m_from_uint64(numo::load_scalar<u_int64_t>(ptr + pos));                                \
       }                                                                                        \
       if (klass == numo_cUInt32) {                                                             \
-        return m_from_uint32(*(u_int32_t*)(ptr + pos));                                        \
+        return m_from_uint32(numo::load_scalar<u_int32_t>(ptr + pos));                                        \
       }                                                                                        \
       if (klass == numo_cUInt16) {                                                             \
-        return m_from_sint(*(u_int16_t*)(ptr + pos));                                          \
+        return m_from_sint(numo::load_scalar<u_int16_t>(ptr + pos));                                          \
       }                                                                                        \
       if (klass == numo_cUInt8) {                                                              \
-        return m_from_sint(*(u_int8_t*)(ptr + pos));                                           \
+        return m_from_sint(numo::load_scalar<u_int8_t>(ptr + pos));                                           \
       }                                                                                        \
       if (klass == numo_cRObject) {                                                            \
-        return m_num_to_data(*(VALUE*)(ptr + pos));                                            \
+        return m_num_to_data(numo::load_scalar<VALUE>(ptr + pos));                                            \
       }                                                                                        \
       VALUE r = rb_funcall(obj, rb_intern("coerce_cast"), 1, tNAryClass);                      \
       if (rb_obj_class(r) == tNAryClass) {                                                     \
@@ -88,45 +90,45 @@
         return m_from_sint(b);                                                                 \
       }                                                                                        \
       if (klass == numo_cDComplex) {                                                           \
-        dcomplex* p = (dcomplex*)(ptr + pos);                                                  \
-        return c_new(REAL(*p), IMAG(*p));                                                      \
+        dcomplex x = numo::load_scalar<dcomplex>(ptr + pos);                                                  \
+        return c_new(REAL(x), IMAG(x));                                                      \
       }                                                                                        \
       if (klass == numo_cSComplex) {                                                           \
-        scomplex* p = (scomplex*)(ptr + pos);                                                  \
-        return c_new(REAL(*p), IMAG(*p));                                                      \
+        scomplex x = numo::load_scalar<scomplex>(ptr + pos);                                                  \
+        return c_new(REAL(x), IMAG(x));                                                      \
       }                                                                                        \
       if (klass == numo_cDFloat) {                                                             \
-        return m_from_real(*(double*)(ptr + pos));                                             \
+        return m_from_real(numo::load_scalar<double>(ptr + pos));                                             \
       }                                                                                        \
       if (klass == numo_cSFloat) {                                                             \
-        return m_from_real(*(float*)(ptr + pos));                                              \
+        return m_from_real(numo::load_scalar<float>(ptr + pos));                                              \
       }                                                                                        \
       if (klass == numo_cInt64) {                                                              \
-        return m_from_int64(*(int64_t*)(ptr + pos));                                           \
+        return m_from_int64(numo::load_scalar<int64_t>(ptr + pos));                                           \
       }                                                                                        \
       if (klass == numo_cInt32) {                                                              \
-        return m_from_int32(*(int32_t*)(ptr + pos));                                           \
+        return m_from_int32(numo::load_scalar<int32_t>(ptr + pos));                                           \
       }                                                                                        \
       if (klass == numo_cInt16) {                                                              \
-        return m_from_sint(*(int16_t*)(ptr + pos));                                            \
+        return m_from_sint(numo::load_scalar<int16_t>(ptr + pos));                                            \
       }                                                                                        \
       if (klass == numo_cInt8) {                                                               \
-        return m_from_sint(*(int8_t*)(ptr + pos));                                             \
+        return m_from_sint(numo::load_scalar<int8_t>(ptr + pos));                                             \
       }                                                                                        \
       if (klass == numo_cUInt64) {                                                             \
-        return m_from_uint64(*(u_int64_t*)(ptr + pos));                                        \
+        return m_from_uint64(numo::load_scalar<u_int64_t>(ptr + pos));                                        \
       }                                                                                        \
       if (klass == numo_cUInt32) {                                                             \
-        return m_from_uint32(*(u_int32_t*)(ptr + pos));                                        \
+        return m_from_uint32(numo::load_scalar<u_int32_t>(ptr + pos));                                        \
       }                                                                                        \
       if (klass == numo_cUInt16) {                                                             \
-        return m_from_sint(*(u_int16_t*)(ptr + pos));                                          \
+        return m_from_sint(numo::load_scalar<u_int16_t>(ptr + pos));                                          \
       }                                                                                        \
       if (klass == numo_cUInt8) {                                                              \
-        return m_from_sint(*(u_int8_t*)(ptr + pos));                                           \
+        return m_from_sint(numo::load_scalar<u_int8_t>(ptr + pos));                                           \
       }                                                                                        \
       if (klass == numo_cRObject) {                                                            \
-        return m_num_to_data(*(VALUE*)(ptr + pos));                                            \
+        return m_num_to_data(numo::load_scalar<VALUE>(ptr + pos));                                            \
       }                                                                                        \
       VALUE r = rb_funcall(obj, rb_intern("coerce_cast"), 1, tNAryClass);                      \
       if (rb_obj_class(r) == tNAryClass) {                                                     \
@@ -155,12 +157,11 @@
       size_t pos;                                                                              \
       int nd = na_get_result_dimension(self, argc, argv, sizeof(tDType), &pos);                \
       if (nd) {                                                                                \
-        VALUE a = na_aref_main(argc, argv, self, 0, nd);                                       \
-        tDType##_store(a, argv[argc]);                                                         \
+        nary_store_slice(argc, argv, self, nd, argv[argc]);                                 \
       } else {                                                                                 \
         tDType x = tDType##_extract_data(argv[argc]);                                          \
         char* ptr = na_get_pointer_for_read_write(self) + pos;                                 \
-        *(tDType*)ptr = x;                                                                     \
+        SET_DATA(ptr, tDType, x);                                                                     \
       }                                                                                        \
     }                                                                                          \
     return argv[argc];                                                                         \

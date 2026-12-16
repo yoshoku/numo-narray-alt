@@ -20,7 +20,7 @@
     }                                                                                          \
   }                                                                                            \
                                                                                                \
-  static VALUE tDType##_math_s_frexp(VALUE mod, VALUE a1) {                                    \
+  static VALUE tDType##_math_s_frexp(VALUE, VALUE a1) {                                    \
     ndfunc_arg_in_t ain[1] = { { tNAryClass, 0 } };                                            \
     ndfunc_arg_out_t aout[2] = { { tNAryClass, 0 }, { numo_cInt32, 0 } };                      \
     ndfunc_t ndf = { iter_##tDType##_math_s_frexp, STRIDE_LOOP, 1, 2, ain, aout };             \

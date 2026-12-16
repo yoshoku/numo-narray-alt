@@ -1,11 +1,20 @@
 /*
-  narray.c
+  narray.cpp
   Ruby/Numo::NArray - Numerical Array class for Ruby
     Copyright (C) 1999-2020 Masahiro TANAKA
 */
 #define NARRAY_C
-#include <assert.h>
 #include <ruby.h>
+#include <ruby/thread.h>
+#include <algorithm>
+#include <assert.h>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+#include "numo/narray.h"
+#include "numo/template.h"
 
 #ifndef RBASIC_FLAGS
 #define RBASIC_FLAGS(obj) (RBASIC(obj)->flags)
@@ -34,7 +43,6 @@ static ID id_eye;
 static ID id_UPCAST;
 static ID id_cast;
 static ID id_dup;
-static ID id_to_host;
 static ID id_bracket;
 static ID id_shift_left;
 static ID id_eq;
@@ -81,18 +89,86 @@ void Init_nary_rand();
 void Init_nary_array();
 void Init_nary_struct();
 
-const rb_data_type_t na_data_type = {
-  "Numo::NArray",
-  {
-    0,
-    0,
-    0,
-  },
-  0,
-  0,
-  0,
-};
-#include "numo/narray.h"
+const rb_data_type_t na_data_type =
+  numo::data_type("Numo::NArray", nullptr, nullptr, nullptr, nullptr, nullptr, 0);
+
+const rb_data_type_t numo::locked_buffer_type =
+  numo::data_type("Numo::NArray::Buffer", nullptr, nullptr, nullptr, &na_data_type, nullptr, 0);
+
+numo::array_buffer* numo::get_buffer(VALUE self) {
+  if (RNARRAY_TYPE(self) == NARRAY_VIEW_T) self = RNARRAY_VIEW(self)->data;
+  if (NIL_P(self) || RTYPEDDATA_TYPE(self)->parent != &locked_buffer_type) return nullptr;
+  return static_cast<array_buffer*>(RTYPEDDATA_DATA(self));
+}
+
+static unsigned int na_process_id() {
+#ifdef _WIN32
+  return _getpid();
+#else
+  return getpid();
+#endif
+}
+
+static unsigned int na_active_reader(numo::array_buffer& buffer, unsigned int pid) {
+  auto reader = buffer.active_reader();
+  const auto owner = reader.load(std::memory_order_acquire);
+  if (owner && owner != pid) {
+    // A fork can inherit a lock owned by a native reader in the parent.
+    reader.store(0, std::memory_order_relaxed);
+    return 0;
+  }
+  return owner;
+}
+
+bool numo::try_lock_buffer(array_buffer& buffer) {
+  if (buffer.active_writers().load(std::memory_order_acquire) > 0) return false;
+  const unsigned int pid = na_process_id();
+  unsigned int unlocked = 0;
+  return na_active_reader(buffer, pid) == 0 && buffer.active_reader().compare_exchange_strong(
+                                                 unlocked, pid, std::memory_order_acq_rel
+                                               );
+}
+
+void numo::unlock_buffer(array_buffer& buffer) {
+  auto reader = buffer.active_reader();
+  reader.store(0, std::memory_order_release);
+  reader.notify_all();
+}
+
+static void* na_wait_without_gvl(void* arg) {
+  auto reader = static_cast<numo::array_buffer*>(arg)->active_reader();
+  unsigned int owner = reader.load(std::memory_order_acquire);
+  while (owner) {
+    reader.wait(owner, std::memory_order_acquire);
+    owner = reader.load(std::memory_order_acquire);
+  }
+  return nullptr;
+}
+
+static VALUE na_wait_for_native_read(VALUE arg) {
+  auto* buffer = reinterpret_cast<numo::array_buffer*>(arg);
+  const unsigned int pid = na_process_id();
+  while (na_active_reader(*buffer, pid)) {
+    rb_thread_call_without_gvl(na_wait_without_gvl, buffer, nullptr, nullptr);
+  }
+  return Qnil;
+}
+
+static VALUE na_release_waiting_writer(VALUE arg) {
+  auto* buffer = reinterpret_cast<numo::array_buffer*>(arg);
+  buffer->active_writers().fetch_sub(1, std::memory_order_release);
+  return Qnil;
+}
+
+static void na_wait_for_buffer_reader(VALUE self) {
+  auto* buffer = numo::get_buffer(self);
+  if (buffer && buffer->active_reader().load(std::memory_order_acquire)) {
+    buffer->active_writers().fetch_add(1, std::memory_order_acq_rel);
+    const VALUE arg = reinterpret_cast<VALUE>(buffer);
+    rb_ensure(na_wait_for_native_read, arg, na_release_waiting_writer, arg);
+    RB_GC_GUARD(self);
+  }
+}
 
 static void nary_debug_info_nadata(VALUE self) {
   narray_data_t* na;
@@ -167,7 +243,7 @@ nary_debug_info(VALUE self) {
 static size_t na_view_memsize(const void* ptr) {
   int i;
   size_t size = sizeof(narray_view_t);
-  const narray_view_t* na = ptr;
+  const auto* na = static_cast<const narray_view_t*>(ptr);
 
   assert(na->base.type == NARRAY_VIEW_T);
 
@@ -179,10 +255,8 @@ static size_t na_view_memsize(const void* ptr) {
     }
     size += sizeof(stridx_t) * na->base.ndim;
   }
-  if (na->base.size > 0) {
-    if (na->base.shape != NULL && na->base.shape != &(na->base.size)) {
-      size += sizeof(size_t) * na->base.ndim;
-    }
+  if (na->base.shape != NULL && na->base.shape != &(na->base.size)) {
+    size += sizeof(size_t) * na->base.ndim;
   }
   return size;
 }
@@ -215,17 +289,9 @@ static void na_view_gc_mark(void* na) {
   }
 }
 
-const rb_data_type_t na_data_type_view = {
-  "Numo::NArrayView",
-  {
-    na_view_gc_mark,
-    na_view_free,
-    na_view_memsize,
-  },
-  &na_data_type,
-  0,
-  0,
-};
+const rb_data_type_t na_data_type_view = numo::data_type(
+  "Numo::NArrayView", na_view_gc_mark, na_view_free, na_view_memsize, &na_data_type, nullptr, 0
+);
 
 VALUE
 na_s_allocate_view(VALUE klass) {
@@ -420,10 +486,17 @@ nary_new(VALUE klass, int ndim, size_t* shape) {
 
 VALUE
 nary_view_new(VALUE klass, int ndim, size_t* shape) {
-  volatile VALUE obj;
-
-  obj = na_s_allocate_view(klass);
+  VALUE obj = na_s_allocate_view(klass);
   na_setup(obj, ndim, shape);
+  auto* view = RNARRAY_VIEW(obj);
+  if (ndim > 0) {
+    size_t stride = na_dtype_elmsz(klass);
+    view->stridx = ALLOC_N(stridx_t, ndim);
+    for (int axis = ndim; axis-- > 0;) {
+      SDX_SET_STRIDE(view->stridx[axis], stride);
+      stride *= shape[axis];
+    }
+  }
   return obj;
 }
 
@@ -608,50 +681,6 @@ static VALUE na_s_eye(int argc, VALUE* argv, VALUE klass) {
 #define READ 1
 #define WRITE 2
 
-static void na_set_pointer(VALUE self, char* ptr, size_t byte_size) {
-  VALUE obj;
-  narray_t* na;
-
-  if (OBJ_FROZEN(self)) {
-    rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
-  }
-
-  GetNArray(self, na);
-
-  switch (NA_TYPE(na)) {
-  case NARRAY_DATA_T:
-    if (NA_SIZE(na) > 0) {
-      if (NA_DATA_PTR(na) != NULL && NA_DATA_OWNED(na)) {
-        xfree(NA_DATA_PTR(na));
-      }
-      NA_DATA_PTR(na) = ptr;
-      NA_DATA_OWNED(na) = FALSE;
-    }
-    return;
-  case NARRAY_VIEW_T:
-    obj = NA_VIEW_DATA(na);
-    if (OBJ_FROZEN(obj)) {
-      rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
-    }
-    GetNArray(obj, na);
-    switch (NA_TYPE(na)) {
-    case NARRAY_DATA_T:
-      if (NA_SIZE(na) > 0) {
-        if (NA_DATA_PTR(na) != NULL && NA_DATA_OWNED(na)) {
-          xfree(NA_DATA_PTR(na));
-        }
-        NA_DATA_PTR(na) = ptr;
-        NA_DATA_OWNED(na) = FALSE;
-      }
-      return;
-    default:
-      rb_raise(rb_eRuntimeError, "invalid NA_TYPE of view: %d", NA_TYPE(na));
-    }
-  default:
-    rb_raise(rb_eRuntimeError, "invalid NA_TYPE: %d", NA_TYPE(na));
-  }
-}
-
 static void na_pointer_copy_on_write(VALUE self) {
   narray_t* na;
   void* ptr;
@@ -681,6 +710,7 @@ static void na_pointer_copy_on_write(VALUE self) {
   }
   NA_DATA_PTR(na) = NULL;
   rb_funcall(self, id_allocate, 0);
+  na_wait_for_buffer_reader(self);
   memcpy(NA_DATA_PTR(na), ptr, byte_size);
   rb_ivar_set(self, id_source, Qnil);
 }
@@ -757,11 +787,16 @@ static char* na_get_pointer_for_rw(VALUE self, int flag) {
   size_t unit;
   size_t reach_end;
 
+  GetNArray(self, na);
   if ((flag & WRITE) && OBJ_FROZEN(self)) {
     rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
   }
-
-  GetNArray(self, na);
+  if (flag & WRITE) {
+    na_wait_for_buffer_reader(self);
+    if (OBJ_FROZEN(self)) {
+      rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+    }
+  }
 
   switch (NA_TYPE(na)) {
   case NARRAY_DATA_T:
@@ -775,6 +810,10 @@ static char* na_get_pointer_for_rw(VALUE self, int flag) {
       }
       if (flag & WRITE) {
         rb_funcall(self, id_allocate, 0);
+        na_wait_for_buffer_reader(self);
+        if (OBJ_FROZEN(self)) {
+          rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
+        }
         ptr = NA_DATA_PTR(na);
       }
     }
@@ -833,6 +872,9 @@ char* na_get_pointer_for_read_write(VALUE self) {
 }
 
 char* na_get_pointer(VALUE self) {
+  // Callers of the unqualified pointer API may write through it.
+  Check_TypedStruct(self, &na_data_type);
+  na_wait_for_buffer_reader(self);
   return na_get_pointer_for_rw(self, 0);
 }
 
@@ -890,6 +932,15 @@ static VALUE na_free(VALUE self) {
 
   switch (NA_TYPE(na)) {
   case NARRAY_DATA_T:
+    rb_check_frozen(self);
+    na_wait_for_buffer_reader(self);
+    rb_check_frozen(self);
+    if (
+      auto* buffer = numo::get_buffer(self);
+      buffer && buffer->active_writers().load(std::memory_order_acquire) > 0
+    ) {
+      rb_raise(rb_eRuntimeError, "cannot free an array buffer during a write operation");
+    }
     ptr = NA_DATA_PTR(na);
     if (ptr != NULL) {
       NA_DATA_PTR(na) = NULL;
@@ -931,18 +982,19 @@ static VALUE na_shape(VALUE self) {
 }
 
 unsigned int nary_element_stride(VALUE v) {
-  narray_type_info_t* info;
   narray_t* na;
 
   GetNArray(v, na);
   if (na->type == NARRAY_VIEW_T) {
-    v = NA_VIEW_DATA(na);
-    GetNArray(v, na);
+    VALUE data = NA_VIEW_DATA(na);
+    if (NIL_P(data) || rb_obj_class(data) != rb_obj_class(v)) {
+      return na_dtype_elmsz(rb_obj_class(v));
+    }
+    v = data;
   }
-  assert(na->type == NARRAY_DATA_T);
 
-  info = (narray_type_info_t*)(RTYPEDDATA_TYPE(v)->data);
-  return info->element_stride;
+  const auto* info = static_cast<const narray_type_info_t*>(RTYPEDDATA_TYPE(v)->data);
+  return info ? info->element_stride : na_dtype_elmsz(rb_obj_class(v));
 }
 
 size_t na_dtype_elmsz(VALUE klass) {
@@ -999,7 +1051,7 @@ na_check_ladder(VALUE self, int start_dim) {
   narray_t* na;
   GetNArray(self, na);
 
-  if (na->ndim == 0) {
+  if (na->ndim == 0 && start_dim == 0) {
     return Qtrue;
   }
   if (start_dim < -na->ndim || start_dim >= na->ndim) {
@@ -1011,6 +1063,7 @@ na_check_ladder(VALUE self, int start_dim) {
   case NARRAY_FILEMAP_T:
     return Qtrue;
   case NARRAY_VIEW_T:
+    if (!NA_VIEW_STRIDX(na)) return Qtrue;
     // negative dim -> position from last dim
     if (start_dim < 0) {
       start_dim += NA_NDIM(na);
@@ -1043,7 +1096,7 @@ na_check_contiguous(VALUE self) {
   case NARRAY_FILEMAP_T:
     return Qtrue;
   case NARRAY_VIEW_T:
-    if (NA_VIEW_STRIDX(na) == 0) {
+    if (na->ndim == 0 || !NA_VIEW_STRIDX(na)) {
       return Qtrue;
     }
     if (NA_NDIM(na) == 0) {
@@ -1071,6 +1124,13 @@ na_check_fortran_contiguous(VALUE self) {
     return Qfalse;
   case NARRAY_VIEW_T:
     GetNArray(self, na);
+    if (!NA_VIEW_STRIDX(na)) {
+      int axes = 0;
+      for (i = 0; i < na->ndim; ++i) {
+        axes += NA_SHAPE(na)[i] > 1;
+      }
+      return axes < 2 ? Qtrue : Qfalse;
+    }
 
     // not contiguous if it has index
     for (i = 0; i < NA_NDIM(na); i++) {
@@ -1365,7 +1425,7 @@ static VALUE nary_s_byte_size(VALUE type) {
 /*
   Returns a new 1-D array initialized from binary raw data in a string.
   @overload from_binary(string,[shape])
-    @param [String] string  Binary raw data.
+    @param [String] string Binary raw data.
     @param [Array] shape  array of integers representing array shape.
     @return [Numo::NArray] NArray containing binary data.
  */
@@ -1433,10 +1493,7 @@ static VALUE nary_s_from_binary(int argc, VALUE* argv, VALUE type) {
   }
 
   vna = nary_new(type, nd, shape);
-  if (OBJ_FROZEN(vstr)) {
-    na_set_pointer(vna, RSTRING_PTR(vstr), byte_size);
-    rb_ivar_set(vna, id_source, vstr);
-  } else {
+  if (byte_size > 0) {
     void* ptr = na_get_pointer_for_write(vna);
     memcpy(ptr, RSTRING_PTR(vstr), byte_size);
   }
@@ -1444,83 +1501,100 @@ static VALUE nary_s_from_binary(int argc, VALUE* argv, VALUE type) {
   return vna;
 }
 
+static VALUE nary_copy_binary(VALUE self, VALUE vstr, size_t offset, bool swap) {
+  narray_t* na;
+  Check_Type(vstr, T_STRING);
+  rb_check_frozen(self);
+  // A thread waiting for a buffer may let another caller modify the string.
+  vstr = rb_str_new_frozen(vstr);
+  const size_t str_len = RSTRING_LEN(vstr);
+  if (offset > str_len) {
+    rb_raise(rb_eArgError, "offset is larger than string length");
+  }
+
+  const VALUE dtype = rb_obj_class(self);
+  if (RTEST(rb_class_inherited_p(dtype, numo_cRObject))) {
+    rb_raise(rb_eTypeError, "binary storage requires a numeric dtype");
+  }
+  GetNArray(self, na);
+  const size_t count = NA_SIZE(na);
+  const size_t byte_size = NUM2SIZET(nary_byte_size(self));
+  if (byte_size > str_len - offset) {
+    rb_raise(rb_eArgError, "string is too short to store");
+  }
+  if (count == 0) return INT2FIX(0);
+
+  const bool bit = RTEST(rb_class_inherited_p(dtype, numo_cBit));
+  const size_t width = nary_element_stride(self);
+  VALUE storage = 0;
+  char* converted = nullptr;
+  if (swap && !bit) {
+    converted = ALLOCV_N(char, storage, byte_size);
+    memcpy(converted, RSTRING_PTR(vstr) + offset, byte_size);
+    na_byteswap_buffer(dtype, converted, count, width);
+  }
+  if (na->type != NARRAY_VIEW_T) {
+    char* ptr = na_get_pointer_for_write(self);
+    if (NA_SIZE(na) != count) {
+      rb_raise(rb_eRuntimeError, "array size changed while preparing a binary write");
+    }
+    memcpy(ptr, converted ? converted : RSTRING_PTR(vstr) + offset, byte_size);
+  } else {
+    VALUE flat = na_flatten(self);
+    auto* view = RNARRAY_VIEW(flat);
+    rb_check_frozen(self);
+    na_get_pointer_for_write(view->data);
+    rb_check_frozen(self);
+    char* ptr = na_get_pointer_for_write(flat);
+    const bool indexed = view->base.ndim && SDX_IS_INDEX(view->stridx[0]);
+    const ssize_t step = view->base.ndim && !indexed ? SDX_GET_STRIDE(view->stridx[0]) : 0;
+    const size_t* index = indexed ? SDX_GET_INDEX(view->stridx[0]) : nullptr;
+    const char* src = converted ? converted : RSTRING_PTR(vstr) + offset;
+    for (size_t i = 0; i < count; i++) {
+      const size_t pos = view->offset + (index ? index[i] : step * i);
+      if (bit) {
+        const unsigned value = (static_cast<unsigned char>(src[i / 8]) >> (i % 8)) & 1;
+        STORE_BIT(ptr, pos, value);
+      } else {
+        memcpy(ptr + pos, src + i * width, width);
+      }
+    }
+    RB_GC_GUARD(flat);
+  }
+
+  ALLOCV_END(storage);
+  return SIZET2NUM(byte_size);
+}
+
 /*
-  Returns a new 1-D array initialized from binary raw data in a string.
-  @overload store_binary(string,[offset])
-    @param [String] string  Binary raw data.
-    @param [Integer] (optional) offset  Byte offset in string.
+  Copies binary data into this array in its logical element order.
+  @overload store_binary(string, offset = 0, byte_order: nil)
+    @param [String] string Binary raw data.
+    @param [Integer] offset Byte offset in string.
+    @param [Symbol, nil] byte_order Source byte order (:native, :little, or :big).
+      nil uses the receiver's current byte order.
     @return [Integer] stored length.
  */
 static VALUE nary_store_binary(int argc, VALUE* argv, VALUE self) {
-  size_t size, str_len, byte_size, offset, view_offset = 0;
-  int narg;
-  VALUE vstr, voffset;
-  VALUE velmsz;
-  narray_t* na;
-
-  if (RTEST(rb_obj_is_kind_of(self, numo_cRObject))) {
-    rb_raise(rb_eTypeError, "cannot store binary data to %s", rb_obj_classname(self));
+  VALUE vstr, voffset, opts;
+  const int narg = rb_scan_args(argc, argv, "11:", &vstr, &voffset, &opts);
+  const size_t offset = narg == 2 ? NUM2SIZET(voffset) : 0;
+  VALUE order = Qundef;
+  if (!NIL_P(opts)) {
+    const ID key = rb_intern("byte_order");
+    rb_get_kwargs(opts, &key, 0, 1, &order);
   }
-  narg = rb_scan_args(argc, argv, "11", &vstr, &voffset);
-  Check_Type(vstr, T_STRING);
-  str_len = RSTRING_LEN(vstr);
-  if (narg == 2) {
-    offset = NUM2SIZET(voffset);
-    if (str_len < offset) {
-      rb_raise(rb_eArgError, "offset is larger than string length");
-    }
-    str_len -= offset;
-  } else {
-    offset = 0;
+  bool swap = false;
+  if (order == ID2SYM(rb_intern("native"))) {
+    swap = TEST_BYTE_SWAPPED(self);
+  } else if (order == ID2SYM(rb_intern("little"))) {
+    swap = TEST_BIG_ENDIAN(self);
+  } else if (order == ID2SYM(rb_intern("big"))) {
+    swap = TEST_LITTLE_ENDIAN(self);
+  } else if (order != Qundef && !NIL_P(order)) {
+    rb_raise(rb_eArgError, "byte_order must be :native, :little, or :big");
   }
-
-  GetNArray(self, na);
-  size = NA_SIZE(na);
-  velmsz = rb_const_get(rb_obj_class(self), id_element_byte_size);
-  if (FIXNUM_P(velmsz)) {
-    size_t elmsz = NUM2SIZET(velmsz);
-    if (elmsz != 0 && size > SIZE_MAX / elmsz) {
-      rb_raise(rb_eArgError, "string is too short to store");
-    }
-    byte_size = size * elmsz;
-  } else {
-    byte_size = ceil(size * NUM2DBL(velmsz));
-  }
-  if (byte_size > str_len) {
-    rb_raise(rb_eArgError, "string is too short to store");
-  }
-
-  if (na->type == NARRAY_VIEW_T) {
-    narray_t* nab;
-    size_t data_byte_size;
-
-    if (na_check_contiguous(self) == Qfalse) {
-      rb_raise(rb_eStandardError, "cannot store binary data to non-contiguous NArray");
-    }
-    view_offset = NA_VIEW_OFFSET(na);
-    if (!FIXNUM_P(velmsz) && view_offset != 0) {
-      rb_raise(rb_eStandardError, "cannot store binary data to NArray view offset in bits");
-    }
-    GetNArray(NA_VIEW_DATA(na), nab);
-    if (FIXNUM_P(velmsz)) {
-      data_byte_size = NA_SIZE(nab) * NUM2SIZET(velmsz);
-    } else {
-      data_byte_size = ceil(NA_SIZE(nab) * NUM2DBL(velmsz));
-    }
-    if (view_offset > data_byte_size || byte_size > data_byte_size - view_offset) {
-      rb_raise(rb_eArgError, "string is too long to store");
-    }
-  }
-
-  if (OBJ_FROZEN(vstr) && na->type != NARRAY_VIEW_T) {
-    na_set_pointer(self, RSTRING_PTR(vstr) + offset, byte_size);
-    rb_ivar_set(self, id_source, vstr);
-  } else {
-    char* ptr = na_get_pointer_for_write(self);
-    memcpy(ptr + view_offset, RSTRING_PTR(vstr) + offset, byte_size);
-  }
-
-  return SIZET2NUM(byte_size);
+  return nary_copy_binary(self, vstr, offset, swap);
 }
 
 /*
@@ -1545,11 +1619,12 @@ static VALUE nary_to_binary(VALUE self) {
       offset = NA_VIEW_OFFSET(na);
     } else {
       self = rb_funcall(self, id_dup, 0);
+      offset = 0;
     }
   }
   len = NUM2SIZET(nary_byte_size(self));
   ptr = na_get_pointer_for_read(self);
-  str = rb_usascii_str_new(ptr + offset, len);
+  str = rb_usascii_str_new(len ? ptr + offset : nullptr, len);
   // The last byte of a Bit array also carries the bits past its end. They hold
   // uninitialized memory, the input of from_binary, or the base of a view.
   // Count them on self, the same array that len came from.
@@ -1577,18 +1652,19 @@ static VALUE nary_marshal_dump(VALUE self) {
   rb_ary_push(a, INT2FIX(NA_FLAG0(self)));
   if (RTEST(rb_obj_is_kind_of(self, numo_cRObject))) {
     narray_t* na;
-    VALUE* ptr;
     size_t offset = 0;
     GetNArray(self, na);
     if (na->type == NARRAY_VIEW_T) {
       if (na_check_contiguous(self) == Qtrue) {
-        offset = NA_VIEW_OFFSET(na) / sizeof(VALUE);
+        offset = NA_VIEW_OFFSET(na);
       } else {
         self = rb_funcall(self, id_dup, 0);
       }
     }
-    ptr = (VALUE*)na_get_pointer_for_read(self);
-    rb_ary_push(a, rb_ary_new4(NA_SIZE(na), ptr + offset));
+    const size_t size = NA_SIZE(na);
+    const VALUE* ptr =
+      size ? reinterpret_cast<const VALUE*>(na_get_pointer_for_read(self) + offset) : nullptr;
+    rb_ary_push(a, rb_ary_new_from_values(size, ptr));
   } else {
     rb_ary_push(a, nary_to_binary(self));
   }
@@ -1596,7 +1672,6 @@ static VALUE nary_marshal_dump(VALUE self) {
   return a;
 }
 
-static VALUE na_inplace(VALUE self);
 /*
   Load marshal data.
   @overload marshal_load(data)
@@ -1626,30 +1701,50 @@ static VALUE nary_marshal_load(VALUE self, VALUE a) {
   if (TYPE(RARRAY_AREF(a, 1)) != T_ARRAY) {
     rb_raise(rb_eArgError, "marshal shape should be array");
   }
-  na_initialize(self, RARRAY_AREF(a, 1));
-  NA_FL0_SET(self, FIX2INT(RARRAY_AREF(a, 2)));
+  narray_data_t* destination;
+  GetNArrayData(self, destination);
+  if (destination->base.type != NARRAY_DATA_T) {
+    rb_raise(rb_eArgError, "cannot reinitialize a view");
+  }
+  // Validate and populate a separate buffer before changing this array.
+  VALUE replacement = rb_obj_alloc(rb_obj_class(self));
+  na_initialize(replacement, RARRAY_AREF(a, 1));
+  NA_FL0_SET(replacement, NUM2UINT(RARRAY_AREF(a, 2)));
   v = RARRAY_AREF(a, 3);
+  narray_data_t* source;
+  GetNArrayData(replacement, source);
   if (RTEST(rb_obj_is_kind_of(self, numo_cRObject))) {
-    narray_t* na;
-    char* ptr;
-    if (TYPE(v) != T_ARRAY) {
-      rb_raise(rb_eArgError, "RObject content should be array");
-    }
-    GetNArray(self, na);
-    if (RARRAY_LEN(v) != (long)NA_SIZE(na)) {
+    Check_Type(v, T_ARRAY);
+    if (static_cast<size_t>(RARRAY_LEN(v)) != source->base.size) {
       rb_raise(rb_eArgError, "RObject content size mismatch");
     }
-    ptr = na_get_pointer_for_write(self);
-    memcpy(ptr, RARRAY_PTR(v), NA_SIZE(na) * sizeof(VALUE));
-  } else {
-    Check_Type(v, T_STRING);
-    rb_str_freeze(v);
-    nary_store_binary(1, &v, self);
-    if (TEST_BYTE_SWAPPED(self)) {
-      rb_funcall(na_inplace(self), id_to_host, 0);
-      REVERSE_ENDIAN(self); // correct behavior??
+    if (source->base.size > 0) {
+      char* ptr = na_get_pointer_for_write(replacement);
+      memcpy(ptr, RARRAY_CONST_PTR(v), source->base.size * sizeof(VALUE));
     }
+  } else {
+    const bool swap = TEST_BYTE_SWAPPED(replacement);
+    nary_copy_binary(replacement, v, 0, swap);
+    SET_HOST_ORDER(replacement);
   }
+
+  na_wait_for_buffer_reader(self);
+  rb_check_frozen(self);
+  if (auto* buffer = numo::get_buffer(self);
+      buffer && buffer->active_writers().load(std::memory_order_acquire) > 0) {
+    rb_raise(rb_eRuntimeError, "cannot replace an array buffer during a write operation");
+  }
+  const bool shrunk = (destination->base.flag[1] & NA_FL1_SHRUNK) ||
+                      source->base.size < destination->base.size;
+  const bool destination_inline = destination->base.shape == &destination->base.size;
+  const bool source_inline = source->base.shape == &source->base.size;
+  std::swap(destination->base, source->base);
+  std::swap(destination->ptr, source->ptr);
+  std::swap(destination->owned, source->owned);
+  if (source_inline) destination->base.shape = &destination->base.size;
+  if (destination_inline) source->base.shape = &source->base.size;
+  if (shrunk) destination->base.flag[1] |= NA_FL1_SHRUNK;
+  RB_GC_GUARD(replacement);
   RB_GC_GUARD(a);
   return self;
 }
@@ -1901,18 +1996,18 @@ static VALUE na_out_of_place_bang(VALUE self) {
 
 int na_debug_flag = 0;
 
-static VALUE na_debug_set(VALUE mod, VALUE flag) {
+static VALUE na_debug_set(VALUE, VALUE flag) {
   na_debug_flag = RTEST(flag);
   return Qnil;
 }
 
 static double na_profile_value = 0;
 
-static VALUE na_profile(VALUE mod) {
+static VALUE na_profile(VALUE) {
   return rb_float_new(na_profile_value);
 }
 
-static VALUE na_profile_set(VALUE mod, VALUE val) {
+static VALUE na_profile_set(VALUE, VALUE val) {
   na_profile_value = NUM2DBL(val);
   return val;
 }
@@ -1922,7 +2017,7 @@ static VALUE na_profile_set(VALUE mod, VALUE val) {
   @overload inspect_rows
     @return [Integer or nil]  the number of rows.
 */
-static VALUE na_inspect_rows(VALUE mod) {
+static VALUE na_inspect_rows(VALUE) {
   if (numo_na_inspect_rows > 0) {
     return INT2NUM(numo_na_inspect_rows);
   } else {
@@ -1936,7 +2031,7 @@ static VALUE na_inspect_rows(VALUE mod) {
     @param [Integer or nil] rows  the number of rows
     @return [nil]
 */
-static VALUE na_inspect_rows_set(VALUE mod, VALUE num) {
+static VALUE na_inspect_rows_set(VALUE, VALUE num) {
   if (RTEST(num)) {
     numo_na_inspect_rows = NUM2INT(num);
   } else {
@@ -1950,7 +2045,7 @@ static VALUE na_inspect_rows_set(VALUE mod, VALUE num) {
   @overload inspect_cols
     @return [Integer or nil]  the number of cols.
 */
-static VALUE na_inspect_cols(VALUE mod) {
+static VALUE na_inspect_cols(VALUE) {
   if (numo_na_inspect_cols > 0) {
     return INT2NUM(numo_na_inspect_cols);
   } else {
@@ -1964,7 +2059,7 @@ static VALUE na_inspect_cols(VALUE mod) {
     @param [Integer or nil] cols  the number of cols
     @return [nil]
 */
-static VALUE na_inspect_cols_set(VALUE mod, VALUE num) {
+static VALUE na_inspect_cols_set(VALUE, VALUE num) {
   if (RTEST(num)) {
     numo_na_inspect_cols = NUM2INT(num);
   } else {
@@ -1980,7 +2075,8 @@ static VALUE na_inspect_cols_set(VALUE mod, VALUE num) {
     @param [Object] other
     @return [Boolean] true if self and other is equal.
 */
-static VALUE na_equal(VALUE self, volatile VALUE other) {
+static VALUE na_equal(VALUE self, VALUE arg) {
+  volatile VALUE other = arg;
   volatile VALUE vbool;
   narray_t *na1, *na2;
   int i;
@@ -2008,7 +2104,11 @@ static VALUE na_equal(VALUE self, volatile VALUE other) {
 }
 
 /* initialization of NArray Class */
-void Init_narray(void) {
+extern "C" {
+RUBY_FUNC_EXPORTED void Init_narray(void);
+}
+
+extern "C" void Init_narray(void) {
 #ifdef HAVE_RB_EXT_RACTOR_SAFE
   rb_ext_ractor_safe(true);
 #endif
@@ -2150,7 +2250,6 @@ void Init_narray(void) {
   id_UPCAST = rb_intern("UPCAST");
   id_cast = rb_intern("cast");
   id_dup = rb_intern("dup");
-  id_to_host = rb_intern("to_host");
   id_bracket = rb_intern("[]");
   id_shift_left = rb_intern("<<");
   id_eq = rb_intern("eq");
