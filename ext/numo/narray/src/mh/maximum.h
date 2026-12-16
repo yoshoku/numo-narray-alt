@@ -54,7 +54,7 @@
     }                                                                                          \
   }                                                                                            \
                                                                                                \
-  static VALUE tDType##_s_maximum(int argc, VALUE* argv, VALUE mod) {                          \
+  static VALUE tDType##_s_maximum(int argc, VALUE* argv, VALUE) {                          \
     VALUE a1 = Qnil;                                                                           \
     VALUE a2 = Qnil;                                                                           \
     ndfunc_arg_in_t ain[2] = { { tNAryClass, 0 }, { tNAryClass, 0 } };                         \
@@ -101,7 +101,7 @@
     }                                                                                          \
   }                                                                                            \
                                                                                                \
-  static VALUE tDType##_s_maximum(int argc, VALUE* argv, VALUE mod) {                          \
+  static VALUE tDType##_s_maximum(int argc, VALUE* argv, VALUE) {                          \
     VALUE a1 = Qnil;                                                                           \
     VALUE a2 = Qnil;                                                                           \
     ndfunc_arg_in_t ain[2] = { { tNAryClass, 0 }, { tNAryClass, 0 } };                         \

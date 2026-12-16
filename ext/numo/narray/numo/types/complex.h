@@ -4,6 +4,10 @@
     Copyright (C) 1999-2020 Masahiro TANAKA
 */
 
+#ifdef __cplusplus
+#include <complex>
+#endif
+
 static inline dtype c_new(rtype r, rtype i) {
   dtype z;
   REAL(z) = r;
@@ -202,8 +206,8 @@ static inline dtype c_exp2(dtype x) {
 static inline dtype c_exp10(dtype x) {
   dtype z;
   rtype a = r_exp(REAL(x) * M_LN10);
-  REAL(z) = a * r_cos(IMAG(x));
-  IMAG(z) = a * r_sin(IMAG(x));
+  REAL(z) = a * r_cos((double)IMAG(x));
+  IMAG(z) = a * r_sin((double)IMAG(x));
   return z;
 }
 
@@ -314,6 +318,10 @@ static inline dtype c_acos(dtype x) {
 }
 
 static inline dtype c_acosh(dtype x) {
+#ifdef __cplusplus
+  const auto value = std::acosh(std::complex<rtype>(REAL(x), IMAG(x)));
+  return c_new(value.real(), value.imag());
+#else
   dtype z, y;
   y = c_square(x);
   REAL(y) -= 1;
@@ -322,6 +330,7 @@ static inline dtype c_acosh(dtype x) {
   IMAG(y) += IMAG(x);
   z = c_log(y);
   return z;
+#endif
 }
 
 static inline dtype c_atan(dtype x) {

@@ -1,5 +1,5 @@
 /*
-  math.c
+  math.cpp
   Ruby/Numo::NArray - Numerical Array class for Ruby
     Copyright (C) 1999-2020 Masahiro TANAKA
 */
@@ -40,10 +40,14 @@ static VALUE nary_math_cast2(VALUE type1, VALUE type2) {
   if (RTEST(rb_class_inherited_p(type2, cNArray))) {
     return nary_type_s_upcast(type2, type1);
   }
-  if (RTEST(rb_class_inherited_p(type1, rb_cNumeric)) &&
-      RTEST(rb_class_inherited_p(type2, rb_cNumeric))) {
-    if (RTEST(rb_class_inherited_p(type1, rb_cComplex)) ||
-        RTEST(rb_class_inherited_p(type2, rb_cComplex))) {
+  if (
+    RTEST(rb_class_inherited_p(type1, rb_cNumeric)) &&
+    RTEST(rb_class_inherited_p(type2, rb_cNumeric))
+  ) {
+    if (
+      RTEST(rb_class_inherited_p(type1, rb_cComplex)) ||
+      RTEST(rb_class_inherited_p(type2, rb_cComplex))
+    ) {
       return rb_cComplex;
     }
     return rb_cFloat;
@@ -85,6 +89,13 @@ static VALUE nary_math_method_missing(int argc, VALUE* argv, VALUE mod) {
     typemod = rb_hash_aref(hash, type);
     if (NIL_P(typemod)) {
       rb_raise(rb_eTypeError, "%s is unknown for Numo::NMath", rb_class2name(type));
+    }
+
+    if (typemod == rb_mMath) {
+      ID method = rb_to_id(argv[0]);
+      if (!rb_respond_to(typemod, method) && rb_respond_to(numo_mDFloatMath, method)) {
+        typemod = numo_mDFloatMath;
+      }
     }
 
     ans = rb_funcall2(typemod, id_send, argc, argv);

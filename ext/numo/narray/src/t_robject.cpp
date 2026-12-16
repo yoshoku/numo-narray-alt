@@ -256,7 +256,7 @@ static narray_type_info_t robject_info = {
 static void robject_gc_mark(void* ptr) {
   size_t n, i;
   VALUE* a;
-  narray_data_t* na = ptr;
+  auto* na = static_cast<narray_data_t*>(ptr);
 
   if (na->ptr) {
     a = (VALUE*)(na->ptr);
@@ -267,17 +267,10 @@ static void robject_gc_mark(void* ptr) {
   }
 }
 
-static const rb_data_type_t robject_data_type = {
-  "Numo::RObject",
-  {
-    robject_gc_mark,
-    robject_free,
-    robject_memsize,
-  },
-  &na_data_type,
-  &robject_info,
-  0, // flags
-};
+static const rb_data_type_t robject_data_type = numo::data_type(
+  "Numo::RObject", robject_gc_mark, robject_free, robject_memsize,
+  &na_data_type, &robject_info, 0
+);
 
 static VALUE robject_s_alloc_func(VALUE klass) {
   narray_data_t* na = ALLOC(narray_data_t);
@@ -304,7 +297,7 @@ static VALUE robject_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc2(na->size, sizeof(dtype));
+      ptr = static_cast<char*>(xmalloc2(na->size, sizeof(dtype)));
 
       {
         size_t i;

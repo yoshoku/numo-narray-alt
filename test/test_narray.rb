@@ -2431,13 +2431,21 @@ class NArrayTest < NArrayTestBase
     assert_equal(32, c[0...32].count_true)
   end
 
-  def test_store_binary_rejects_a_view_it_cannot_place
-    a = Numo::DFloat.new(1).seq
+  def test_store_binary_writes_indexed_reversed_and_bit_views
+    a = Numo::DFloat[0]
+    input = ([1.0].pack('d') * 99_999) + [2.0].pack('d')
+    assert_equal(800_000, a[[0] * 100_000].store_binary(input))
+    assert_equal([2.0], a.to_a)
 
-    assert_raises(StandardError) { a[[0] * 100_000].store_binary("\xAA".b * (100_000 * 8)) }
-    assert_raises(StandardError) { Numo::DFloat.new(4).seq.reverse.store_binary(([1.0] * 4).pack('d4')) }
-    assert_raises(StandardError) { Numo::DFloat.new(4).seq[[0, 2]].store_binary(([1.0] * 2).pack('d2')) }
-    assert_raises(StandardError) { Numo::Bit.new(64).fill(0)[8...40].store_binary("\xFF".b * 4) }
+    b = Numo::DFloat.new(4).seq
+    assert_equal(32, b.reverse.store_binary([4.0, 5.0, 6.0, 7.0].pack('d4')))
+    assert_equal([7.0, 6.0, 5.0, 4.0], b.to_a)
+    assert_equal(16, b[[0, 2]].store_binary([10.0, 20.0].pack('d2')))
+    assert_equal([10.0, 6.0, 20.0, 4.0], b.to_a)
+
+    bits = Numo::Bit.new(64).fill(0)
+    assert_equal(4, bits[8...40].store_binary("\xFF".b * 4))
+    assert_equal([0] * 8 + [1] * 32 + [0] * 24, bits.to_a)
   end
 
   def test_store_binary_to_binary

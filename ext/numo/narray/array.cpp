@@ -1,5 +1,5 @@
 /*
-  array.c
+  array.cpp
   Ruby/Numo::NArray - Numerical Array class for Ruby
     Copyright (C) 1999-2020 Masahiro TANAKA
 */
@@ -37,7 +37,6 @@ enum {
 static ID id_begin;
 static ID id_end;
 static ID id_step;
-static ID id_abs;
 static ID id_cast;
 static ID id_le;
 #if SIZEOF_LONG <= 4
@@ -61,8 +60,9 @@ static VALUE na_object_type(int type, VALUE v) {
     return type;
   case T_BIGNUM:
     if (type < NA_INT64) {
-      if (RTEST(rb_funcall(v, id_le, 1, int32_max)) &&
-          RTEST(rb_funcall(v, id_ge, 1, int32_min))) {
+      if (
+        RTEST(rb_funcall(v, id_le, 1, int32_max)) && RTEST(rb_funcall(v, id_ge, 1, int32_min))
+      ) {
         if (type < NA_INT32) return NA_INT32;
       } else {
         return NA_INT64;
@@ -298,16 +298,10 @@ static size_t na_mdai_memsize(const void* ptr) {
   return sizeof(na_mdai_t) + mdai->capa * sizeof(na_mdai_item_t);
 }
 
-static const rb_data_type_t mdai_data_type = { "Numo::NArray/mdai",
-                                               {
-                                                 NULL,
-                                                 na_mdai_free,
-                                                 na_mdai_memsize,
-                                               },
-                                               0,
-                                               0,
-                                               RUBY_TYPED_FREE_IMMEDIATELY |
-                                                 RUBY_TYPED_WB_PROTECTED };
+static const rb_data_type_t mdai_data_type = numo::data_type(
+  "Numo::NArray/mdai", nullptr, na_mdai_free, na_mdai_memsize, nullptr, nullptr,
+  RUBY_TYPED_FREE_IMMEDIATELY | RUBY_TYPED_WB_PROTECTED
+);
 
 static void na_composition3_ary(VALUE ary, VALUE* ptype, VALUE* pshape, VALUE* pnary) {
   VALUE vmdai;
@@ -386,7 +380,7 @@ static void na_composition3(VALUE obj, VALUE* ptype, VALUE* pshape, VALUE* pnary
   }
 }
 
-static VALUE na_s_array_shape(VALUE mod, VALUE ary) {
+static VALUE na_s_array_shape(VALUE, VALUE ary) {
   VALUE shape;
 
   if (TYPE(ary) != T_ARRAY) {
@@ -431,7 +425,7 @@ na_ary_composition_dtype(VALUE ary) {
   return type;
 }
 
-static VALUE na_s_array_type(VALUE mod, VALUE ary) {
+static VALUE na_s_array_type(VALUE, VALUE ary) {
   return na_ary_composition_dtype(ary);
 }
 
@@ -441,7 +435,7 @@ static VALUE na_s_array_type(VALUE mod, VALUE ary) {
     @param [Numeric,Array] elements
     @return [NArray]
 */
-static VALUE nary_s_bracket(VALUE klass, VALUE ary) {
+static VALUE nary_s_bracket(VALUE, VALUE ary) {
   VALUE dtype = Qnil;
 
   if (TYPE(ary) != T_ARRAY) {
@@ -583,7 +577,6 @@ void Init_nary_array(void) {
   id_end = rb_intern("end");
   id_step = rb_intern("step");
   id_cast = rb_intern("cast");
-  id_abs = rb_intern("abs");
   id_le = rb_intern("<=");
 #if SIZEOF_LONG <= 4
   id_ge = rb_intern(">=");

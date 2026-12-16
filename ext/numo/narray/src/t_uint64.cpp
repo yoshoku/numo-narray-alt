@@ -1,5 +1,5 @@
 /*
-  t_uint8.c
+  t_uint64.c
   Ruby/Numo::NArray - Numerical Array class for Ruby
 
   created on: 2017-03-11
@@ -30,10 +30,10 @@ static ID id_nan;
 static ID id_ne;
 static ID id_to_a;
 
-#include <numo/types/uint8.h>
+#include <numo/types/uint64.h>
 
 /*
-  class definition: Numo::UInt8
+  class definition: Numo::UInt64
 */
 VALUE cT;
 extern VALUE cRT;
@@ -105,86 +105,86 @@ extern VALUE cRT;
 #include "mh/stddev.h"
 #include "mh/rms.h"
 
-typedef u_int8_t uint8; // Type aliases for shorter notation
-                        // following the codebase naming convention.
-DEF_NARRAY_STORE_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_S_CAST_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_EXTRACT_METHOD_FUNC(uint8)
-DEF_NARRAY_AREF_METHOD_FUNC(uint8)
-DEF_EXTRACT_DATA_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_ASET_METHOD_FUNC(uint8)
-DEF_NARRAY_COERCE_CAST_METHOD_FUNC(uint8)
-DEF_NARRAY_TO_A_METHOD_FUNC(uint8)
-DEF_NARRAY_FILL_METHOD_FUNC(uint8)
-DEF_NARRAY_FORMAT_METHOD_FUNC(uint8)
-DEF_NARRAY_FORMAT_TO_A_METHOD_FUNC(uint8)
-DEF_NARRAY_INSPECT_METHOD_FUNC(uint8)
-DEF_NARRAY_EACH_METHOD_FUNC(uint8)
-DEF_NARRAY_MAP_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_EACH_WITH_INDEX_METHOD_FUNC(uint8)
-DEF_NARRAY_MAP_WITH_INDEX_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_ABS_METHOD_FUNC(uint8, numo_cUInt8, uint8, numo_cUInt8)
-DEF_NARRAY_INT8_ADD_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_SUB_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_MUL_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_DIV_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_MOD_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_DIVMOD_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_POW_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_MINUS_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_RECIPROCAL_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_SIGN_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_SQUARE_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_EQ_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_NE_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_GT_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_GE_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_LT_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_LE_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_BIT_AND_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_BIT_OR_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_BIT_XOR_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_BIT_NOT_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_LEFT_SHIFT_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT8_RIGHT_SHIFT_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_CLIP_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_SUM_METHOD_FUNC(uint8, numo_cUInt8, u_int64_t, numo_cUInt64)
-DEF_NARRAY_INT_PROD_METHOD_FUNC(uint8, numo_cUInt8, u_int64_t, numo_cUInt64)
-DEF_NARRAY_INT_MIN_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_MAX_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_PTP_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_MAX_INDEX_METHOD_FUNC(uint8)
-DEF_NARRAY_INT_MIN_INDEX_METHOD_FUNC(uint8)
-DEF_NARRAY_INT_ARGMAX_METHOD_FUNC(uint8)
-DEF_NARRAY_INT_ARGMIN_METHOD_FUNC(uint8)
-DEF_NARRAY_INT_MAXIMUM_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_MINIMUM_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_MINMAX_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_UINT_BINCOUNT_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_CUMSUM_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_CUMPROD_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_MULSUM_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_SEQ_METHOD_FUNC(uint8)
-DEF_NARRAY_EYE_METHOD_FUNC(uint8)
-DEF_NARRAY_INT_RAND_METHOD_FUNC(uint8)
-DEF_NARRAY_POLY_METHOD_FUNC(uint8, numo_cUInt8)
+typedef u_int64_t uint64; // Type aliases for shorter notation
+                          // following the codebase naming convention.
+DEF_NARRAY_STORE_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_S_CAST_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_EXTRACT_METHOD_FUNC(uint64)
+DEF_NARRAY_AREF_METHOD_FUNC(uint64)
+DEF_EXTRACT_DATA_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_ASET_METHOD_FUNC(uint64)
+DEF_NARRAY_COERCE_CAST_METHOD_FUNC(uint64)
+DEF_NARRAY_TO_A_METHOD_FUNC(uint64)
+DEF_NARRAY_FILL_METHOD_FUNC(uint64)
+DEF_NARRAY_FORMAT_METHOD_FUNC(uint64)
+DEF_NARRAY_FORMAT_TO_A_METHOD_FUNC(uint64)
+DEF_NARRAY_INSPECT_METHOD_FUNC(uint64)
+DEF_NARRAY_EACH_METHOD_FUNC(uint64)
+DEF_NARRAY_MAP_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_EACH_WITH_INDEX_METHOD_FUNC(uint64)
+DEF_NARRAY_MAP_WITH_INDEX_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_ABS_METHOD_FUNC(uint64, numo_cUInt64, uint64, numo_cUInt64)
+DEF_NARRAY_ADD_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_SUB_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_MUL_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_DIV_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MOD_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_DIVMOD_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT64_POW_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_MINUS_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_RECIPROCAL_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_SIGN_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_SQUARE_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_EQ_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_NE_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_GT_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_GE_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_LT_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_LE_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_BIT_AND_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_BIT_OR_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_BIT_XOR_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_BIT_NOT_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_LEFT_SHIFT_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_RIGHT_SHIFT_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_CLIP_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_SUM_METHOD_FUNC(uint64, numo_cUInt64, u_int64_t, numo_cUInt64)
+DEF_NARRAY_INT_PROD_METHOD_FUNC(uint64, numo_cUInt64, u_int64_t, numo_cUInt64)
+DEF_NARRAY_INT_MIN_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MAX_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_PTP_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MAX_INDEX_METHOD_FUNC(uint64)
+DEF_NARRAY_INT_MIN_INDEX_METHOD_FUNC(uint64)
+DEF_NARRAY_INT_ARGMAX_METHOD_FUNC(uint64)
+DEF_NARRAY_INT_ARGMIN_METHOD_FUNC(uint64)
+DEF_NARRAY_INT_MAXIMUM_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MINIMUM_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MINMAX_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_UINT_BINCOUNT_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_CUMSUM_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_CUMPROD_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MULSUM_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_SEQ_METHOD_FUNC(uint64)
+DEF_NARRAY_EYE_METHOD_FUNC(uint64)
+DEF_NARRAY_INT64_RAND_METHOD_FUNC(uint64)
+DEF_NARRAY_POLY_METHOD_FUNC(uint64, numo_cUInt64)
 #undef qsort_dtype
-#define qsort_dtype uint8
+#define qsort_dtype uint64
 #undef qsort_cast
-#define qsort_cast *(uint8*)
-DEF_NARRAY_INT_SORT_METHOD_FUNC(uint8)
+#define qsort_cast *(uint64*)
+DEF_NARRAY_INT_SORT_METHOD_FUNC(uint64)
 #undef qsort_dtype
-#define qsort_dtype uint8*
+#define qsort_dtype uint64*
 #undef qsort_cast
-#define qsort_cast **(uint8**)
-DEF_NARRAY_INT_SORT_INDEX_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_MEDIAN_METHOD_FUNC(uint8)
-DEF_NARRAY_INT_MEAN_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_VAR_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_STDDEV_METHOD_FUNC(uint8, numo_cUInt8)
-DEF_NARRAY_INT_RMS_METHOD_FUNC(uint8, numo_cUInt8)
+#define qsort_cast **(uint64**)
+DEF_NARRAY_INT_SORT_INDEX_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_MEDIAN_METHOD_FUNC(uint64)
+DEF_NARRAY_INT_MEAN_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_VAR_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_STDDEV_METHOD_FUNC(uint64, numo_cUInt64)
+DEF_NARRAY_INT_RMS_METHOD_FUNC(uint64, numo_cUInt64)
 
-static size_t uint8_memsize(const void* ptr) {
+static size_t uint64_memsize(const void* ptr) {
   size_t size = sizeof(narray_data_t);
   const narray_data_t* na = (const narray_data_t*)ptr;
 
@@ -202,7 +202,7 @@ static size_t uint8_memsize(const void* ptr) {
   return size;
 }
 
-static void uint8_free(void* ptr) {
+static void uint64_free(void* ptr) {
   narray_data_t* na = (narray_data_t*)ptr;
 
   assert(na->base.type == NARRAY_DATA_T);
@@ -220,7 +220,7 @@ static void uint8_free(void* ptr) {
   xfree(na);
 }
 
-static narray_type_info_t uint8_info = {
+static narray_type_info_t uint64_info = {
 
   0,             // element_bits
   sizeof(dtype), // element_bytes
@@ -228,19 +228,12 @@ static narray_type_info_t uint8_info = {
 
 };
 
-static const rb_data_type_t uint8_data_type = {
-  "Numo::UInt8",
-  {
-    0,
-    uint8_free,
-    uint8_memsize,
-  },
-  &na_data_type,
-  &uint8_info,
-  RUBY_TYPED_FROZEN_SHAREABLE, // flags
-};
+static const rb_data_type_t uint64_data_type = numo::data_type(
+  "Numo::UInt64", nullptr, uint64_free, uint64_memsize,
+  &na_data_type, &uint64_info, RUBY_TYPED_FROZEN_SHAREABLE
+);
 
-static VALUE uint8_s_alloc_func(VALUE klass) {
+static VALUE uint64_s_alloc_func(VALUE klass) {
   narray_data_t* na = ALLOC(narray_data_t);
 
   na->base.ndim = 0;
@@ -252,10 +245,10 @@ static VALUE uint8_s_alloc_func(VALUE klass) {
   na->base.reduce = INT2FIX(0);
   na->ptr = NULL;
   na->owned = FALSE;
-  return TypedData_Wrap_Struct(klass, &uint8_data_type, (void*)na);
+  return TypedData_Wrap_Struct(klass, &uint64_data_type, (void*)na);
 }
 
-static VALUE uint8_allocate(VALUE self) {
+static VALUE uint64_allocate(VALUE self) {
   narray_t* na;
   char* ptr;
 
@@ -265,7 +258,7 @@ static VALUE uint8_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc2(na->size, sizeof(dtype));
+      ptr = static_cast<char*>(xmalloc2(na->size, sizeof(dtype)));
 
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;
@@ -283,7 +276,7 @@ static VALUE uint8_allocate(VALUE self) {
   return self;
 }
 
-void Init_numo_uint8(void) {
+void Init_numo_uint64(void) {
   VALUE hCast, mNumo;
 
   mNumo = rb_define_module("Numo");
@@ -305,14 +298,14 @@ void Init_numo_uint8(void) {
   id_to_a = rb_intern("to_a");
 
   /**
-   * Document-class: Numo::UInt8
+   * Document-class: Numo::UInt64
    *
-   * 8-bit unsigned integer N-dimensional array class.
+   * 64-bit unsigned integer N-dimensional array class.
    */
-  cT = rb_define_class_under(mNumo, "UInt8", cNArray);
+  cT = rb_define_class_under(mNumo, "UInt64", cNArray);
 
   hCast = rb_hash_new();
-  /* Upcasting rules of UInt8. */
+  /* Upcasting rules of UInt64. */
   rb_define_const(cT, "UPCAST", hCast);
   rb_hash_aset(hCast, rb_cArray, cT);
 
@@ -325,27 +318,27 @@ void Init_numo_uint8(void) {
   rb_hash_aset(hCast, numo_cDFloat, numo_cDFloat);
   rb_hash_aset(hCast, numo_cSFloat, numo_cSFloat);
   rb_hash_aset(hCast, numo_cInt64, numo_cInt64);
-  rb_hash_aset(hCast, numo_cInt32, numo_cInt32);
-  rb_hash_aset(hCast, numo_cInt16, numo_cInt16);
-  rb_hash_aset(hCast, numo_cInt8, numo_cInt8);
-  rb_hash_aset(hCast, numo_cUInt64, numo_cUInt64);
-  rb_hash_aset(hCast, numo_cUInt32, numo_cUInt32);
-  rb_hash_aset(hCast, numo_cUInt16, numo_cUInt16);
+  rb_hash_aset(hCast, numo_cInt32, numo_cInt64);
+  rb_hash_aset(hCast, numo_cInt16, numo_cInt64);
+  rb_hash_aset(hCast, numo_cInt8, numo_cInt64);
+  rb_hash_aset(hCast, numo_cUInt64, cT);
+  rb_hash_aset(hCast, numo_cUInt32, cT);
+  rb_hash_aset(hCast, numo_cUInt16, cT);
   rb_hash_aset(hCast, numo_cUInt8, cT);
   rb_obj_freeze(hCast);
 
-  /* Element size of UInt8 in bits. */
+  /* Element size of UInt64 in bits. */
   rb_define_const(cT, "ELEMENT_BIT_SIZE", INT2FIX(sizeof(dtype) * 8));
-  /* Element size of UInt8 in bytes. */
+  /* Element size of UInt64 in bytes. */
   rb_define_const(cT, "ELEMENT_BYTE_SIZE", INT2FIX(sizeof(dtype)));
-  /* Stride size of contiguous UInt8 array. */
+  /* Stride size of contiguous UInt64 array. */
   rb_define_const(cT, "CONTIGUOUS_STRIDE", INT2FIX(sizeof(dtype)));
-  /* The largest representable value of UInt8. */
+  /* The largest representable value of UInt64. */
   rb_define_const(cT, "MAX", M_MAX);
-  /* The smallest representable value of UInt8. */
+  /* The smallest representable value of UInt64. */
   rb_define_const(cT, "MIN", M_MIN);
-  rb_define_alloc_func(cT, uint8_s_alloc_func);
-  rb_define_method(cT, "allocate", uint8_allocate, 0);
+  rb_define_alloc_func(cT, uint64_s_alloc_func);
+  rb_define_method(cT, "allocate", uint64_allocate, 0);
   /**
    * Extract an element only if self is a dimensionless NArray.
    * @overload extract
@@ -353,33 +346,33 @@ void Init_numo_uint8(void) {
    *   --- Extract element value as Ruby Object if self is a dimensionless NArray,
    *   otherwise returns self.
    */
-  rb_define_method(cT, "extract", uint8_extract, 0);
+  rb_define_method(cT, "extract", uint64_extract, 0);
   /**
-   * Store elements to Numo::UInt8 from other.
+   * Store elements to Numo::UInt64 from other.
    * @overload store(other)
    *   @param [Object] other
-   *   @return [Numo::UInt8] self
+   *   @return [Numo::UInt64] self
    */
-  rb_define_method(cT, "store", uint8_store, 1);
+  rb_define_method(cT, "store", uint64_store, 1);
   /**
-   * Cast object to Numo::UInt8.
+   * Cast object to Numo::UInt64.
    * @overload [](elements)
    * @overload cast(array)
    *   @param [Numeric,Array] elements
    *   @param [Array] array
-   *   @return [Numo::UInt8]
+   *   @return [Numo::UInt64]
    */
-  rb_define_singleton_method(cT, "cast", uint8_s_cast, 1);
+  rb_define_singleton_method(cT, "cast", uint64_s_cast, 1);
   /**
    * Multi-dimensional element reference.
    * @overload [](dim0,...,dimL)
    *   @param [Numeric,Range,Array,Numo::Int32,Numo::Int64,Numo::Bit,TrueClass,FalseClass,
    *     Symbol] dim0,...,dimL  multi-dimensional indices.
-   *   @return [Numeric,Numo::UInt8] an element or NArray view.
+   *   @return [Numeric,Numo::UInt64] an element or NArray view.
    * @see Numo::NArray#[]
    * @see #[]=
    */
-  rb_define_method(cT, "[]", uint8_aref, -1);
+  rb_define_method(cT, "[]", uint64_aref, -1);
   /**
    * Multi-dimensional element assignment.
    * @overload []=(dim0,...,dimL,val)
@@ -390,46 +383,46 @@ void Init_numo_uint8(void) {
    * @see Numo::NArray#[]=
    * @see #[]
    */
-  rb_define_method(cT, "[]=", uint8_aset, -1);
+  rb_define_method(cT, "[]=", uint64_aset, -1);
   /**
    * return NArray with cast to the type of self.
    * @overload coerce_cast(type)
    *   @return [nil]
    */
-  rb_define_method(cT, "coerce_cast", uint8_coerce_cast, 1);
+  rb_define_method(cT, "coerce_cast", uint64_coerce_cast, 1);
   /**
    * Convert self to Array.
    * @overload to_a
    *   @return [Array]
    */
-  rb_define_method(cT, "to_a", uint8_to_a, 0);
+  rb_define_method(cT, "to_a", uint64_to_a, 0);
   /**
    * Fill elements with other.
    * @overload fill other
    *   @param [Numeric] other
-   *   @return [Numo::UInt8] self.
+   *   @return [Numo::UInt64] self.
    */
-  rb_define_method(cT, "fill", uint8_fill, 1);
+  rb_define_method(cT, "fill", uint64_fill, 1);
   /**
    * Format elements into strings.
    * @overload format format
    *   @param [String] format
    *   @return [Numo::RObject] array of formatted strings.
    */
-  rb_define_method(cT, "format", uint8_format, -1);
+  rb_define_method(cT, "format", uint64_format, -1);
   /**
    * Format elements into strings.
    * @overload format_to_a format
    *   @param [String] format
    *   @return [Array] array of formatted strings.
    */
-  rb_define_method(cT, "format_to_a", uint8_format_to_a, -1);
+  rb_define_method(cT, "format_to_a", uint64_format_to_a, -1);
   /**
    * Returns a string containing a human-readable representation of NArray.
    * @overload inspect
    *   @return [String]
    */
-  rb_define_method(cT, "inspect", uint8_inspect, 0);
+  rb_define_method(cT, "inspect", uint64_inspect, 0);
   /**
    * Calls the given block once for each element in self,
    * passing that element as a parameter.
@@ -440,13 +433,13 @@ void Init_numo_uint8(void) {
    * @see #each_with_index
    * @see #map
    */
-  rb_define_method(cT, "each", uint8_each, 0);
+  rb_define_method(cT, "each", uint64_each, 0);
   /**
    * Unary map.
    * @overload map
-   *   @return [Numo::UInt8] map of self.
+   *   @return [Numo::UInt64] map of self.
    */
-  rb_define_method(cT, "map", uint8_map, 0);
+  rb_define_method(cT, "map", uint64_map, 0);
   /**
    * Invokes the given block once for each element of self,
    * passing that element and indices along each axis as parameters.
@@ -458,7 +451,7 @@ void Init_numo_uint8(void) {
    * @see #each
    * @see #map_with_index
    */
-  rb_define_method(cT, "each_with_index", uint8_each_with_index, 0);
+  rb_define_method(cT, "each_with_index", uint64_each_with_index, 0);
   /**
    * Invokes the given block once for each element of self,
    * passing that element and indices along each axis as parameters.
@@ -472,87 +465,87 @@ void Init_numo_uint8(void) {
    * @see #map
    * @see #each_with_index
    */
-  rb_define_method(cT, "map_with_index", uint8_map_with_index, 0);
+  rb_define_method(cT, "map_with_index", uint64_map_with_index, 0);
   /**
    * abs of self.
    * @overload abs
-   *   @return [Numo::UInt8] abs of self.
+   *   @return [Numo::UInt64] abs of self.
    */
-  rb_define_method(cT, "abs", uint8_abs, 0);
+  rb_define_method(cT, "abs", uint64_abs, 0);
   /**
    * Binary add.
    * @overload + other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self + other
    */
-  rb_define_method(cT, "+", uint8_add, 1);
+  rb_define_method(cT, "+", uint64_add, 1);
   /**
    * Binary sub.
    * @overload - other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self - other
    */
-  rb_define_method(cT, "-", uint8_sub, 1);
+  rb_define_method(cT, "-", uint64_sub, 1);
   /**
    * Binary mul.
    * @overload * other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self * other
    */
-  rb_define_method(cT, "*", uint8_mul, 1);
+  rb_define_method(cT, "*", uint64_mul, 1);
   /**
    * Binary div.
    * @overload / other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self / other
    */
-  rb_define_method(cT, "/", uint8_div, 1);
+  rb_define_method(cT, "/", uint64_div, 1);
   /**
    * Binary mod.
    * @overload % other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self % other
    */
-  rb_define_method(cT, "%", uint8_mod, 1);
+  rb_define_method(cT, "%", uint64_mod, 1);
   /**
    * Binary divmod.
    * @overload divmod other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] divmod of self and other.
    */
-  rb_define_method(cT, "divmod", uint8_divmod, 1);
+  rb_define_method(cT, "divmod", uint64_divmod, 1);
   /**
    * Binary power.
    * @overload ** other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self to the other-th power.
    */
-  rb_define_method(cT, "**", uint8_pow, 1);
+  rb_define_method(cT, "**", uint64_pow, 1);
   rb_define_alias(cT, "pow", "**");
   /**
    * Unary minus.
    * @overload -@
-   *   @return [Numo::UInt8] minus of self.
+   *   @return [Numo::UInt64] minus of self.
    */
-  rb_define_method(cT, "-@", uint8_minus, 0);
+  rb_define_method(cT, "-@", uint64_minus, 0);
   /**
    * Unary reciprocal.
    * @overload reciprocal
-   *   @return [Numo::UInt8] reciprocal of self.
+   *   @return [Numo::UInt64] reciprocal of self.
    */
-  rb_define_method(cT, "reciprocal", uint8_reciprocal, 0);
+  rb_define_method(cT, "reciprocal", uint64_reciprocal, 0);
   /**
    * Unary sign.
    * @overload sign
-   *   @return [Numo::UInt8] sign of self.
+   *   @return [Numo::UInt64] sign of self.
    */
-  rb_define_method(cT, "sign", uint8_sign, 0);
+  rb_define_method(cT, "sign", uint64_sign, 0);
   /**
    * Unary square.
    * @overload square
-   *   @return [Numo::UInt8] square of self.
+   *   @return [Numo::UInt64] square of self.
    */
-  rb_define_method(cT, "square", uint8_square, 0);
+  rb_define_method(cT, "square", uint64_square, 0);
   rb_define_alias(cT, "conj", "view");
   rb_define_alias(cT, "im", "view");
   rb_define_alias(cT, "conjugate", "conj");
@@ -562,14 +555,14 @@ void Init_numo_uint8(void) {
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::Bit] result of self eq other.
    */
-  rb_define_method(cT, "eq", uint8_eq, 1);
+  rb_define_method(cT, "eq", uint64_eq, 1);
   /**
    * Comparison ne other.
    * @overload ne other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::Bit] result of self ne other.
    */
-  rb_define_method(cT, "ne", uint8_ne, 1);
+  rb_define_method(cT, "ne", uint64_ne, 1);
   rb_define_alias(cT, "nearly_eq", "eq");
   rb_define_alias(cT, "close_to", "nearly_eq");
   /**
@@ -578,41 +571,41 @@ void Init_numo_uint8(void) {
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self & other
    */
-  rb_define_method(cT, "&", uint8_bit_and, 1);
+  rb_define_method(cT, "&", uint64_bit_and, 1);
   /**
    * Binary bit_or.
    * @overload | other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self | other
    */
-  rb_define_method(cT, "|", uint8_bit_or, 1);
+  rb_define_method(cT, "|", uint64_bit_or, 1);
   /**
    * Binary bit_xor.
    * @overload ^ other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self ^ other
    */
-  rb_define_method(cT, "^", uint8_bit_xor, 1);
+  rb_define_method(cT, "^", uint64_bit_xor, 1);
   /**
    * Unary bit_not.
    * @overload ~
-   *   @return [Numo::UInt8] bit_not of self.
+   *   @return [Numo::UInt64] bit_not of self.
    */
-  rb_define_method(cT, "~", uint8_bit_not, 0);
+  rb_define_method(cT, "~", uint64_bit_not, 0);
   /**
    * Binary left_shift.
    * @overload << other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self << other
    */
-  rb_define_method(cT, "<<", uint8_left_shift, 1);
+  rb_define_method(cT, "<<", uint64_left_shift, 1);
   /**
    * Binary right_shift.
    * @overload >> other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::NArray] self >> other
    */
-  rb_define_method(cT, ">>", uint8_right_shift, 1);
+  rb_define_method(cT, ">>", uint64_right_shift, 1);
   rb_define_alias(cT, "floor", "view");
   rb_define_alias(cT, "round", "view");
   rb_define_alias(cT, "ceil", "view");
@@ -624,28 +617,28 @@ void Init_numo_uint8(void) {
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::Bit] result of self gt other.
    */
-  rb_define_method(cT, "gt", uint8_gt, 1);
+  rb_define_method(cT, "gt", uint64_gt, 1);
   /**
    * Comparison ge other.
    * @overload ge other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::Bit] result of self ge other.
    */
-  rb_define_method(cT, "ge", uint8_ge, 1);
+  rb_define_method(cT, "ge", uint64_ge, 1);
   /**
    * Comparison lt other.
    * @overload lt other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::Bit] result of self lt other.
    */
-  rb_define_method(cT, "lt", uint8_lt, 1);
+  rb_define_method(cT, "lt", uint64_lt, 1);
   /**
    * Comparison le other.
    * @overload le other
    *   @param [Numo::NArray,Numeric] other
    *   @return [Numo::Bit] result of self le other.
    */
-  rb_define_method(cT, "le", uint8_le, 1);
+  rb_define_method(cT, "le", uint64_le, 1);
   rb_define_alias(cT, ">", "gt");
   rb_define_alias(cT, ">=", "ge");
   rb_define_alias(cT, "<", "lt");
@@ -680,7 +673,7 @@ void Init_numo_uint8(void) {
    *     # => Numo::Int32#shape=[10]
    *     # [3, 4, 2, 3, 4, 5, 6, 7, 8, 8]
    */
-  rb_define_method(cT, "clip", uint8_clip, 2);
+  rb_define_method(cT, "clip", uint64_clip, 2);
   /**
    * sum of self.
    * @overload sum(axis:nil, keepdims:false)
@@ -689,7 +682,7 @@ void Init_numo_uint8(void) {
    *     dimensions with size one.
    *   @return [Numo::UInt64] returns result of sum.
    */
-  rb_define_method(cT, "sum", uint8_sum, -1);
+  rb_define_method(cT, "sum", uint64_sum, -1);
   /**
    * prod of self.
    * @overload prod(axis:nil, keepdims:false)
@@ -698,34 +691,34 @@ void Init_numo_uint8(void) {
    *     dimensions with size one.
    *   @return [Numo::UInt64] returns result of prod.
    */
-  rb_define_method(cT, "prod", uint8_prod, -1);
+  rb_define_method(cT, "prod", uint64_prod, -1);
   /**
    * min of self.
    * @overload min(axis:nil, keepdims:false)
    *   @param [Numeric,Array,Range] axis  Performs min along the axis.
    *   @param [TrueClass] keepdims  If true, the reduced axes are left in the result array as
    *     dimensions with size one.
-   *   @return [Numo::UInt8] returns result of min.
+   *   @return [Numo::UInt64] returns result of min.
    */
-  rb_define_method(cT, "min", uint8_min, -1);
+  rb_define_method(cT, "min", uint64_min, -1);
   /**
    * max of self.
    * @overload max(axis:nil, keepdims:false)
    *   @param [Numeric,Array,Range] axis  Performs max along the axis.
    *   @param [TrueClass] keepdims  If true, the reduced axes are left in the result array as
    *     dimensions with size one.
-   *   @return [Numo::UInt8] returns result of max.
+   *   @return [Numo::UInt64] returns result of max.
    */
-  rb_define_method(cT, "max", uint8_max, -1);
+  rb_define_method(cT, "max", uint64_max, -1);
   /**
    * ptp of self.
    * @overload ptp(axis:nil, keepdims:false)
    *   @param [Numeric,Array,Range] axis  Performs ptp along the axis.
    *   @param [TrueClass] keepdims  If true, the reduced axes are left in the result array as
    *     dimensions with size one.
-   *   @return [Numo::UInt8] returns result of ptp.
+   *   @return [Numo::UInt64] returns result of ptp.
    */
-  rb_define_method(cT, "ptp", uint8_ptp, -1);
+  rb_define_method(cT, "ptp", uint64_ptp, -1);
   /**
    * Index of the maximum value.
    * @overload max_index(axis:nil)
@@ -745,7 +738,7 @@ void Init_numo_uint8(void) {
    *     b.max_index(axis:0)     #=> [0, 1, 5]
    *     b[b.max_index(axis:0)]  #=> [3, 4, 5]
    */
-  rb_define_method(cT, "max_index", uint8_max_index, -1);
+  rb_define_method(cT, "max_index", uint64_max_index, -1);
   /**
    * Index of the minimum value.
    * @overload min_index(axis:nil)
@@ -765,7 +758,7 @@ void Init_numo_uint8(void) {
    *     b.min_index(axis:0)     #=> [3, 4, 2]
    *     b[b.min_index(axis:0)]  #=> [2, 0, 1]
    */
-  rb_define_method(cT, "min_index", uint8_min_index, -1);
+  rb_define_method(cT, "min_index", uint64_min_index, -1);
   /**
    * Index of the maximum value.
    * @overload argmax(axis:nil)
@@ -785,7 +778,7 @@ void Init_numo_uint8(void) {
    *     b.argmax(axis:0)               #=> [0, 0, 1]
    *     b.at(b.argmax(axis:0), 0..-1)  #=> [3, 4, 5]
    */
-  rb_define_method(cT, "argmax", uint8_argmax, -1);
+  rb_define_method(cT, "argmax", uint64_argmax, -1);
   /**
    * Index of the minimum value.
    * @overload argmin(axis:nil)
@@ -805,30 +798,30 @@ void Init_numo_uint8(void) {
    *     b.argmin(axis:0)               #=> [1, 1, 0]
    *     b.at(b.argmin(axis:0), 0..-1)  #=> [2, 0, 1]
    */
-  rb_define_method(cT, "argmin", uint8_argmin, -1);
+  rb_define_method(cT, "argmin", uint64_argmin, -1);
   /**
    * minmax of self.
    * @overload minmax(axis:nil, keepdims:false)
    *   @param [Numeric,Array,Range] axis  Finds min-max along the axis.
    *   @param [TrueClass] keepdims (keyword) If true, the reduced axes are left in
    *     the result array as dimensions with size one.
-   *   @return [Numo::UInt8,Numo::UInt8] min and max of self.
+   *   @return [Numo::UInt64,Numo::UInt64] min and max of self.
    */
-  rb_define_method(cT, "minmax", uint8_minmax, -1);
+  rb_define_method(cT, "minmax", uint64_minmax, -1);
   /**
    * Element-wise maximum of two arrays.
    * @overload maximum(a1, a2)
    *   @param [Numo::NArray,Numeric] a1,a2  The arrays holding the elements to be compared.
-   *   @return [Numo::UInt8]
+   *   @return [Numo::UInt64]
    */
-  rb_define_module_function(cT, "maximum", uint8_s_maximum, -1);
+  rb_define_module_function(cT, "maximum", uint64_s_maximum, -1);
   /**
    * Element-wise minimum of two arrays.
    * @overload minimum(a1, a2)
    *   @param [Numo::NArray,Numeric] a1,a2  The arrays holding the elements to be compared.
-   *   @return [Numo::UInt8]
+   *   @return [Numo::UInt64]
    */
-  rb_define_module_function(cT, "minimum", uint8_s_minimum, -1);
+  rb_define_module_function(cT, "minimum", uint64_s_minimum, -1);
   /**
    * Count the number of occurrences of each non-negative integer value.
    * Only Integer-types has this method.
@@ -860,23 +853,23 @@ void Init_numo_uint8(void) {
    *   # => Numo::DFloat#shape=[3]
    *   # [0.3, 0.7, 1.1]
    */
-  rb_define_method(cT, "bincount", uint8_bincount, -1);
+  rb_define_method(cT, "bincount", uint64_bincount, -1);
   /**
    * cumsum of self.
    * @overload cumsum(axis:nil, nan:false)
    *   @param [Numeric,Array,Range] axis  Performs cumsum along the axis.
    *   @param [TrueClass] nan  If true, apply NaN-aware algorithm (avoid NaN if exists).
-   *   @return [Numo::UInt8] cumsum of self.
+   *   @return [Numo::UInt64] cumsum of self.
    */
-  rb_define_method(cT, "cumsum", uint8_cumsum, -1);
+  rb_define_method(cT, "cumsum", uint64_cumsum, -1);
   /**
    * cumprod of self.
    * @overload cumprod(axis:nil, nan:false)
    *   @param [Numeric,Array,Range] axis  Performs cumprod along the axis.
    *   @param [TrueClass] nan  If true, apply NaN-aware algorithm (avoid NaN if exists).
-   *   @return [Numo::UInt8] cumprod of self.
+   *   @return [Numo::UInt64] cumprod of self.
    */
-  rb_define_method(cT, "cumprod", uint8_cumprod, -1);
+  rb_define_method(cT, "cumprod", uint64_cumprod, -1);
   /**
    * Binary mulsum.
    *
@@ -887,7 +880,7 @@ void Init_numo_uint8(void) {
    *     the result array as dimensions with size one.
    *   @return [Numo::NArray] mulsum of self and other.
    */
-  rb_define_method(cT, "mulsum", uint8_mulsum, -1);
+  rb_define_method(cT, "mulsum", uint64_mulsum, -1);
   /**
    * Set linear sequence of numbers to self. The sequence is obtained from
    *    beg+i*step
@@ -895,7 +888,7 @@ void Init_numo_uint8(void) {
    * @overload seq([beg,[step]])
    *   @param [Numeric] beg  beginning of sequence. (default=0)
    *   @param [Numeric] step  step of sequence. (default=1)
-   *   @return [Numo::UInt8] self.
+   *   @return [Numo::UInt64] self.
    * @example
    *   Numo::DFloat.new(6).seq(1,-0.2)
    *   # => Numo::DFloat#shape=[6]
@@ -905,7 +898,7 @@ void Init_numo_uint8(void) {
    *   # => Numo::DComplex#shape=[6]
    *   # [1+0i, 0.8+0.2i, 0.6+0.4i, 0.4+0.6i, 0.2+0.8i, 0+1i]
    */
-  rb_define_method(cT, "seq", uint8_seq, -1);
+  rb_define_method(cT, "seq", uint64_seq, -1);
   /**
    * Eye: Set a value to diagonal components, set 0 to non-diagonal components.
    * @overload eye([element,offset])
@@ -913,9 +906,9 @@ void Init_numo_uint8(void) {
    *   @param [Integer] offset Diagonal offset from the main diagonal.  The
    *       default is 0. k>0 for diagonals above the main diagonal, and k<0
    *       for diagonals below the main diagonal.
-   *   @return [Numo::UInt8] eye of self.
+   *   @return [Numo::UInt64] eye of self.
    */
-  rb_define_method(cT, "eye", uint8_eye, -1);
+  rb_define_method(cT, "eye", uint64_eye, -1);
   rb_define_alias(cT, "indgen", "seq");
   /**
    * Generate uniformly distributed random numbers on self narray.
@@ -923,7 +916,7 @@ void Init_numo_uint8(void) {
    *   @param [Numeric] low  lower inclusive boundary of random numbers. (default=0)
    *   @param [Numeric] high  upper exclusive boundary of random numbers.
    *     (default=1 or 1+1i for complex types)
-   *   @return [Numo::UInt8] self.
+   *   @return [Numo::UInt64] self.
    * @example
    *   Numo::DFloat.new(6).rand
    *   # => Numo::DFloat#shape=[6]
@@ -937,24 +930,24 @@ void Init_numo_uint8(void) {
    *   # => Numo::Int32#shape=[6]
    *   # [4, 3, 3, 2, 4, 2]
    */
-  rb_define_method(cT, "rand", uint8_rand, -1);
+  rb_define_method(cT, "rand", uint64_rand, -1);
   /**
    * Calculate polynomial.
    *   `x.poly(a0,a1,a2,...,an) = a0 + a1*x + a2*x**2 + ... + an*x**n`
    * @overload poly a0, a1, ..., an
    *   @param [Numo::NArray,Numeric] a0,a1,...,an
-   *   @return [Numo::UInt8]
+   *   @return [Numo::UInt64]
    */
-  rb_define_method(cT, "poly", uint8_poly, -2);
+  rb_define_method(cT, "poly", uint64_poly, -2);
   /**
    * sort of self.
    * @overload sort(axis:nil)
    *   @param [Numeric,Array,Range] axis  Performs sort along the axis.
-   *   @return [Numo::UInt8] returns result of sort.
+   *   @return [Numo::UInt64] returns result of sort.
    * @example
    *     Numo::DFloat[3,4,1,2].sort #=> Numo::DFloat[1,2,3,4]
    */
-  rb_define_method(cT, "sort", uint8_sort, -1);
+  rb_define_method(cT, "sort", uint64_sort, -1);
   /**
    * sort_index. Returns an index array of sort result.
    * @overload sort_index(axis:nil)
@@ -963,17 +956,17 @@ void Init_numo_uint8(void) {
    * @example
    *     Numo::NArray[3,4,1,2].sort_index #=> Numo::Int32[2,3,0,1]
    */
-  rb_define_method(cT, "sort_index", uint8_sort_index, -1);
+  rb_define_method(cT, "sort_index", uint64_sort_index, -1);
   /**
    * median of self.
    * @overload median(axis:nil, keepdims:false)
    *   @param [Numeric,Array,Range] axis  Finds median along the axis.
    *   @param [TrueClass] keepdims  If true, the reduced axes are left in the result array as
    *   dimensions with size one.
-   *   @return [Numo::UInt8] returns median of self.
+   *   @return [Numo::UInt64] returns median of self.
    */
-  rb_define_method(cT, "median", uint8_median, -1);
-  rb_define_singleton_method(cT, "[]", uint8_s_cast, -2);
+  rb_define_method(cT, "median", uint64_median, -1);
+  rb_define_singleton_method(cT, "[]", uint64_s_cast, -2);
   /**
    * mean of self.
    * @overload mean(axis: nil, keepdims: false, nan: false)
@@ -984,7 +977,7 @@ void Init_numo_uint8(void) {
    *     (avoid NaN for sum/mean etc, or return NaN for min/max etc).
    *   @return [Numo::DFloat] returns result of mean.
    */
-  rb_define_method(cT, "mean", uint8_mean, -1);
+  rb_define_method(cT, "mean", uint64_mean, -1);
   /**
    * var of self.
    * @overload var(axis: nil, keepdims: false, nan: false)
@@ -995,7 +988,7 @@ void Init_numo_uint8(void) {
    *     (avoid NaN for sum/mean etc, or, return NaN for min/max etc).
    *   @return [Numo::DFloat] returns result of var.
    */
-  rb_define_method(cT, "var", uint8_var, -1);
+  rb_define_method(cT, "var", uint64_var, -1);
   /**
    * stddev of self.
    * @overload stddev(axis: nil, keepdims: false, nan: false)
@@ -1006,7 +999,7 @@ void Init_numo_uint8(void) {
    *     (avoid NaN for sum/mean etc, or, return NaN for min/max etc).
    *   @return [Numo::DFloat] returns result of stddev.
    */
-  rb_define_method(cT, "stddev", uint8_stddev, -1);
+  rb_define_method(cT, "stddev", uint64_stddev, -1);
   /**
    * rms of self.
    * @overload rms(axis: nil, keepdims: false, nan: false)
@@ -1017,5 +1010,5 @@ void Init_numo_uint8(void) {
    *     (avoid NaN for sum/mean etc, or, return NaN for min/max etc).
    *   @return [Numo::DFloat] returns result of rms.
    */
-  rb_define_method(cT, "rms", uint8_rms, -1);
+  rb_define_method(cT, "rms", uint64_rms, -1);
 }

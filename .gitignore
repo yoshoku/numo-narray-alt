@@ -29,4 +29,6 @@ lib/numo/numo
 TAGS
 t.rb
 node_modules/
-doc/
+/doc/*
+!/doc/*.rdoc
+tracker.tex

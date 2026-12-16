@@ -56,6 +56,8 @@ static VALUE bit_aref(int argc, VALUE* argv, VALUE self) {
 }
 
 static VALUE bit_coerce_cast(VALUE self, VALUE type) {
+  (void)self;
+  (void)type;
   return Qnil;
 }
 
@@ -486,17 +488,10 @@ static narray_type_info_t bit_info = {
 
 };
 
-static const rb_data_type_t bit_data_type = {
-  "Numo::Bit",
-  {
-    0,
-    bit_free,
-    bit_memsize,
-  },
-  &na_data_type,
-  &bit_info,
-  RUBY_TYPED_FROZEN_SHAREABLE, // flags
-};
+static const rb_data_type_t bit_data_type = numo::data_type(
+  "Numo::Bit", nullptr, bit_free, bit_memsize,
+  &na_data_type, &bit_info, RUBY_TYPED_FROZEN_SHAREABLE
+);
 
 static VALUE bit_s_alloc_func(VALUE klass) {
   narray_data_t* na = ALLOC(narray_data_t);
@@ -523,7 +518,7 @@ static VALUE bit_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc(((na->size - 1) / 8 / sizeof(BIT_DIGIT) + 1) * sizeof(BIT_DIGIT));
+      ptr = static_cast<char*>(xmalloc(((na->size - 1) / 8 / sizeof(BIT_DIGIT) + 1) * sizeof(BIT_DIGIT)));
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;
     }
@@ -1649,7 +1644,6 @@ static VALUE bit_aset(int argc, VALUE* argv, VALUE self) {
   int nd;
   size_t pos;
   char* ptr;
-  VALUE a;
   dtype x;
 
   argc--;
@@ -1658,8 +1652,7 @@ static VALUE bit_aset(int argc, VALUE* argv, VALUE self) {
   } else {
     nd = na_get_result_dimension(self, argc, argv, 1, &pos);
     if (nd) {
-      a = na_aref_main(argc, argv, self, 0, nd);
-      bit_store(a, argv[argc]);
+      nary_store_slice(argc, argv, self, nd, argv[argc]);
     } else {
       x = bit_extract_data(argv[argc]);
       ptr = na_get_pointer_for_read_write(self);

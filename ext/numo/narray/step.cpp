@@ -1,5 +1,5 @@
 /*
-  step.c
+  step.cpp
   Ruby/Numo::NArray - Numerical Array class for Ruby
     Copyright (C) 2007-2020 Masahiro TANAKA
 */
