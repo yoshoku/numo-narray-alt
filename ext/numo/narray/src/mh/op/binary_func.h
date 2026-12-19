@@ -113,6 +113,21 @@
     SET_DATA_STRIDE(p3, s3, tDType, z);                                                        \
   }
 
+#define ITER_BINARY_FALLBACK_LOOP_ZERODIV(fOpFunc, tDType)                                     \
+  for (size_t i = 0; i < n; i++) {                                                             \
+    tDType x;                                                                                  \
+    tDType y;                                                                                  \
+    tDType z;                                                                                  \
+    GET_DATA_STRIDE(p1, s1, tDType, x);                                                        \
+    GET_DATA_STRIDE(p2, s2, tDType, y);                                                        \
+    if (y == 0) {                                                                              \
+      lp->err_type = rb_eZeroDivError;                                                         \
+      return;                                                                                  \
+    }                                                                                          \
+    z = m_##fOpFunc(x, y);                                                                     \
+    SET_DATA_STRIDE(p3, s3, tDType, z);                                                        \
+  }
+
 #define DEF_BINARY_SELF_FUNC(fOpFunc, tDType, tNAryClass)                                      \
   static VALUE tDType##_##fOpFunc##_self(VALUE self, VALUE other) {                            \
     ndfunc_arg_in_t ain[2] = { { tNAryClass, 0 }, { tNAryClass, 0 } };                         \
