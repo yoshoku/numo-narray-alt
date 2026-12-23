@@ -2256,6 +2256,37 @@ class NArrayTest < NArrayTestBase
     assert_equal(a, view)
   end
 
+  def test_inplace_on_an_index_view_of_a_robject_keeps_its_results_through_the_gc
+    ints = Array.new(6) { |i| (2**70) + i }
+    a = Numo::RObject.new(6).store(ints)
+    view = a[[5, 3, 1, 0, 2, 4]]
+    begin
+      GC.stress = true
+      view.inplace + 1
+    ensure
+      GC.stress = false
+    end
+    assert_equal(ints.map { |x| x + 1 }, a.to_a)
+  end
+
+  def test_inplace_on_an_index_view_of_a_robject_keeps_the_elements_it_reads_through_the_gc
+    a = Numo::RObject.new(6).store(Array.new(6) { |i| (2**70) + i })
+    clearer = Object.new
+    clearer.define_singleton_method(:+) do |_|
+      a.fill(nil)
+      0
+    end
+    a[5] = clearer
+    view = a[[5, 3, 1, 0, 2, 4]]
+    begin
+      GC.stress = true
+      view.inplace + 1
+    ensure
+      GC.stress = false
+    end
+    assert_equal(Array.new(5) { |i| (2**70) + i + 1 } + [0], a.to_a)
+  end
+
   def test_inplace_bang
     a = Numo::DFloat[1, 2, 3]
     refute_predicate(a, :inplace?)
