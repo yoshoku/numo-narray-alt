@@ -2550,6 +2550,37 @@ class NArrayTest < NArrayTestBase
     assert_equal(Numo::DFloat[[1, 2, 3], [4, 5, 6]], a)
   end
 
+  def test_reshape_bang_of_a_view
+    [[24], [6, 4], [2, 3, 4]].each do |shape|
+      a = Numo::Int32.new(3, 4, 6).seq
+      view = a[1, true, true]
+      assert_same(view, view.reshape!(*shape))
+      assert_equal(shape, view.shape)
+      assert_equal((24...48).to_a, view.to_a.flatten)
+      view.store(0)
+      assert_equal([*0...24, *Array.new(24, 0), *48...72], a.to_a.flatten)
+    end
+  end
+
+  def test_reshape_bang_that_raises_leaves_a_view_as_it_was
+    member = Numo::Struct.new { int8 :byte }::DEFINITIONS[0][1]
+    assert_raises(TypeError) { member.reshape!(1, 1, 1) }
+    assert_empty(member.shape)
+  end
+
+  def test_changing_the_shape_of_a_robject_keeps_its_elements_through_the_gc
+    rows = -> { Array.new(4) { |i| "element #{i}" * 5 }.each_slice(2).to_a }
+    changes = [[:reshape!, 4, 1], [:initialize, 2, 2], [:tril!, 1], [:triu!, -1]]
+    arrays = changes.map { Numo::RObject.new(2, 2).store(rows.call) }
+    begin
+      GC.stress = true
+      arrays.zip(changes) { |a, change| a.send(*change) }
+    ensure
+      GC.stress = false
+    end
+    assert_equal([rows.call.flatten] * 4, arrays.map { |a| a.to_a.flatten })
+  end
+
   def test_reshape_rejects_negative_size
     a = Numo::DFloat.new(6).seq
     assert_raises(ArgumentError) { a.reshape(-2, -3) }
