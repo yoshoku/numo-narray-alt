@@ -993,6 +993,9 @@ static char* ndloop_alloc_robject_buffer(na_md_loop_t* lp, size_t n) {
     // It has no class, so that ObjectSpace does not hand it out.
     lp->robject_bufs = TypedData_Wrap_Struct(0, &ndloop_robject_buffer_type, NULL);
   }
+  if (n > (SIZE_MAX - sizeof(na_robject_buffer_t)) / sizeof(VALUE)) {
+    rb_memerror();
+  }
   buf = xmalloc(sizeof(na_robject_buffer_t) + sizeof(VALUE) * n);
   buf->n = n;
   for (i = 0; i < n; i++) {
