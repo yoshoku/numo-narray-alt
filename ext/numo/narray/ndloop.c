@@ -58,7 +58,9 @@ typedef struct NA_MD_LOOP {
   VALUE vargs;
   VALUE reduce;
   VALUE loop_opt;
-  VALUE robject_bufs; // marks and frees the work buffers of RObject arrays, or nil
+  // Marks and frees the work buffers of RObject arrays, or nil. Nothing else
+  // refers to it: it stays alive because this struct is on the C stack.
+  VALUE robject_bufs;
   ndfunc_t* ndfunc;
   void (*loop_func)(ndfunc_t*, struct NA_MD_LOOP*);
 } na_md_loop_t;
@@ -96,6 +98,8 @@ static void ndloop_robject_buffer_mark(void* ptr) {
 
   for (buf = ptr; buf != NULL; buf = buf->next) {
     for (i = 0; i < buf->n; i++) {
+      // Not rb_gc_mark_movable: the loop reads these values while it runs, and
+      // compaction does not update them.
       rb_gc_mark(buf->values[i]);
     }
   }
