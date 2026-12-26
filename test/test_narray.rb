@@ -1419,6 +1419,18 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_bincount_with_weights_repeats_a_view_of_one_row
+    items = Numo::Int32[[2, 2, 2], [0, 2, 1], [1, 1, 1]]
+    one_row_views = [->(a) { a[1..1, true] }, ->(a) { a[1, true][:new, true] }, ->(a) { a[[1], true] }]
+    [Numo::SFloat, Numo::DFloat].each do |dtype|
+      weights = dtype[[100, 200, 300], [1, 2, 4], [500, 600, 700]]
+      one_row_views.each do |one_row|
+        assert_equal([[0, 0, 7], [1, 4, 2], [0, 7, 0]], items.bincount(one_row.call(weights)).to_a)
+        assert_equal([[100, 300, 200], [1, 4, 2], [500, 700, 600]], one_row.call(items).bincount(weights).to_a)
+      end
+    end
+  end
+
   def test_bincount_rejects_an_item_that_overflows_the_output_length
     assert_raises(RangeError) { Numo::UInt64[(2**64) - 1].bincount }
     assert_raises(RangeError) { Numo::UInt64[(2**64) - 1, (2**62) + 1000].bincount(minlength: 8) }
