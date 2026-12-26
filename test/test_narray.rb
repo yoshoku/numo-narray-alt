@@ -2256,6 +2256,44 @@ class NArrayTest < NArrayTestBase
     assert_equal(a, view)
   end
 
+  def test_inplace_on_an_index_view_of_a_robject_keeps_its_results_through_the_gc
+    ints = Array.new(6) { |i| (2**70) + i }
+    a = Numo::RObject.new(6).store(ints)
+    view = a[[5, 3, 1, 0, 2, 4]]
+    begin
+      GC.stress = true
+      view.inplace + 1
+    ensure
+      GC.stress = false
+    end
+    assert_equal(ints.map { |x| x + 1 }, a.to_a)
+  end
+
+  def test_inplace_on_an_index_view_of_a_robject_keeps_the_elements_it_reads_through_the_gc
+    a = Numo::RObject.new(6).store(Array.new(6) { |i| (2**70) + i })
+    clearer = Object.new
+    clearer.define_singleton_method(:+) do |_|
+      a.fill(nil)
+      0
+    end
+    a[5] = clearer
+    view = a[[5, 3, 1, 0, 2, 4]]
+    begin
+      GC.stress = true
+      view.inplace + 1
+    ensure
+      GC.stress = false
+    end
+    assert_equal(Array.new(5) { |i| (2**70) + i + 1 } + [0], a.to_a)
+  end
+
+  def test_a_work_buffer_of_a_robject_that_is_too_large_raises
+    lengths = [2, 3, 3, 5, 5, 7, 11, 13, 31, 41, 61, 151, 331, 1321]
+    assert_equal((2**61) - 2, lengths.inject(:*))
+    view = Numo::RObject.new(*[1] * lengths.size).fill(0)[*lengths.map { |n| Array.new(n, 0) }]
+    assert_raises(NoMemoryError) { view.argmax }
+  end
+
   def test_inplace_bang
     a = Numo::DFloat[1, 2, 3]
     refute_predicate(a, :inplace?)

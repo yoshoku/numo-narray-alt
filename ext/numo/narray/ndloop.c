@@ -30,6 +30,7 @@ typedef struct NA_BUFFER_COPY {
   na_loop_iter_t* src_iter;
   na_loop_iter_t* buf_iter;
   bool is_bit;
+  bool is_robject; // buf_ptr belongs to lp->robject_bufs
 } na_buffer_copy_t;
 
 typedef struct NA_LOOP_XARGS {
@@ -60,6 +61,9 @@ typedef struct NA_MD_LOOP {
   VALUE vargs;
   VALUE reduce;
   VALUE loop_opt;
+  // Marks and frees the work buffers of RObject arrays, or nil. Nothing else
+  // refers to it: it stays alive because this struct is on the C stack.
+  VALUE robject_bufs;
   ndfunc_t* ndfunc;
   void (*loop_func)(ndfunc_t*, struct NA_MD_LOOP*);
 } na_md_loop_t;
@@ -81,6 +85,50 @@ static ID id_extract;
 static inline VALUE nary_type_s_cast(VALUE type, VALUE obj) {
   return rb_funcall(type, id_cast, 1, obj);
 }
+
+// A work buffer of an RObject array. The loop runs Ruby between the elements,
+// and a result is referenced only by the buffer until it is copied back, so the
+// GC has to see the buffer.
+typedef struct NA_ROBJECT_BUFFER {
+  struct NA_ROBJECT_BUFFER* next;
+  size_t n;
+  VALUE values[];
+} na_robject_buffer_t;
+
+static void ndloop_robject_buffer_mark(void* ptr) {
+  na_robject_buffer_t* buf;
+  size_t i;
+
+  for (buf = ptr; buf != NULL; buf = buf->next) {
+    for (i = 0; i < buf->n; i++) {
+      // Not rb_gc_mark_movable: the loop reads these values while it runs, and
+      // compaction does not update them.
+      rb_gc_mark(buf->values[i]);
+    }
+  }
+}
+
+static void ndloop_robject_buffer_free(void* ptr) {
+  na_robject_buffer_t* buf = ptr;
+  na_robject_buffer_t* next;
+
+  for (; buf != NULL; buf = next) {
+    next = buf->next;
+    xfree(buf);
+  }
+}
+
+static const rb_data_type_t ndloop_robject_buffer_type = {
+  "Numo::NArray/robject_buffer",
+  {
+    ndloop_robject_buffer_mark,
+    ndloop_robject_buffer_free,
+    0,
+  },
+  0,
+  0,
+  RUBY_TYPED_FREE_IMMEDIATELY,
+};
 
 static void print_ndfunc(ndfunc_t* nf) {
   volatile VALUE t;
@@ -191,6 +239,7 @@ static void print_ndloop(na_md_loop_t* lp) {
       printf("  xargs[%d].bufcp->ndim = %d\n", j, lp->xargs[j].bufcp->ndim);
       printf("  xargs[%d].bufcp->elmsz = %" SZF "d\n", j, lp->xargs[j].bufcp->elmsz);
       printf("  xargs[%d].bufcp->is_bit = %d\n", j, lp->xargs[j].bufcp->is_bit);
+      printf("  xargs[%d].bufcp->is_robject = %d\n", j, lp->xargs[j].bufcp->is_robject);
       printf("  xargs[%d].bufcp->n = 0x%" SZF "x\n", j, (size_t)lp->xargs[j].bufcp->n);
       printf(
         "  xargs[%d].bufcp->src_ptr = 0x%" SZF "x\n", j, (size_t)lp->xargs[j].bufcp->src_ptr
@@ -356,6 +405,7 @@ static void ndloop_alloc(
   lp->loop_opt = Qnil;
   lp->writeback = -1;
   lp->init_aidx = -1;
+  lp->robject_bufs = Qnil;
 
   lp->ptr = NULL;
   lp->user.n = NULL;
@@ -485,13 +535,20 @@ static VALUE ndloop_release(VALUE vlp) {
   for (j = 0; j < lp->narg; j++) {
     if (lp->xargs[j].bufcp) {
       xfree(lp->xargs[j].bufcp->buf_iter);
-      xfree(lp->xargs[j].bufcp->buf_ptr);
+      if (!lp->xargs[j].bufcp->is_robject) {
+        xfree(lp->xargs[j].bufcp->buf_ptr);
+      }
       xfree(lp->xargs[j].bufcp->n);
       xfree(lp->xargs[j].bufcp);
       if (lp->xargs[j].free_user_iter) {
         xfree(LARG(lp, j).iter);
       }
     }
+  }
+  if (!NIL_P(lp->robject_bufs)) {
+    void* bufs = RTYPEDDATA_DATA(lp->robject_bufs);
+    RTYPEDDATA_DATA(lp->robject_bufs) = NULL;
+    ndloop_robject_buffer_free(bufs);
   }
   xfree(lp->ptr);
   return Qnil;
@@ -973,6 +1030,27 @@ static void ndloop_copy_bits(na_buffer_copy_t* lp, bool to_buffer) {
   }
 }
 
+static char* ndloop_alloc_robject_buffer(na_md_loop_t* lp, size_t n) {
+  na_robject_buffer_t* buf;
+  size_t i;
+
+  if (NIL_P(lp->robject_bufs)) {
+    // It has no class, so that ObjectSpace does not hand it out.
+    lp->robject_bufs = TypedData_Wrap_Struct(0, &ndloop_robject_buffer_type, NULL);
+  }
+  if (n > (SIZE_MAX - sizeof(na_robject_buffer_t)) / sizeof(VALUE)) {
+    rb_memerror();
+  }
+  buf = xmalloc(sizeof(na_robject_buffer_t) + sizeof(VALUE) * n);
+  buf->n = n;
+  for (i = 0; i < n; i++) {
+    buf->values[i] = Qnil;
+  }
+  buf->next = RTYPEDDATA_DATA(lp->robject_bufs);
+  RTYPEDDATA_DATA(lp->robject_bufs) = buf;
+  return (char*)buf->values;
+}
+
 static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
   unsigned int f;
   int i, j;
@@ -1062,8 +1140,11 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       LBUFCP(lp, j)->src_ptr = LARG(lp, j).ptr;
       // The positions and sizes of a Bit array count bits, not bytes.
       LBUFCP(lp, j)->is_bit = RTEST(rb_obj_is_kind_of(LARG(lp, j).value, numo_cBit));
+      LBUFCP(lp, j)->is_robject = RTEST(rb_obj_is_kind_of(LARG(lp, j).value, numo_cRObject));
       if (LBUFCP(lp, j)->is_bit) {
         LBUFCP(lp, j)->buf_ptr = (char*)ALLOC_N(BIT_DIGIT, (sz + NB - 1) / NB);
+      } else if (LBUFCP(lp, j)->is_robject) {
+        LBUFCP(lp, j)->buf_ptr = ndloop_alloc_robject_buffer(lp, sz / sizeof(VALUE));
       } else {
         LBUFCP(lp, j)->buf_ptr = xmalloc(sz);
       }
