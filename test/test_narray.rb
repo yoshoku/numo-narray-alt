@@ -512,6 +512,96 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_store_of_a_view_that_overlaps_the_destination
+    stores = [
+      [->(a) { a[1.., true] }, ->(a) { a[0..-2, true] }],
+      [->(a) { a[0..-2, true] }, ->(a) { a[1.., true] }],
+      [->(a) { a[true, 1..] }, ->(a) { a[true, 0..-2] }],
+      [->(a) { a[0, 1..2] }, ->(a) { a[0, 0..1] }],
+      [->(a) { a[0, 0..-2].reverse }, ->(a) { a[0, 1..].reverse }],
+      [->(a) { a[0, 0..2].reverse }, ->(a) { a[0, 1..3] }],
+      [lambda(&:itself), lambda(&:reverse)],
+      [lambda(&:itself), lambda(&:transpose)],
+      [->(a) { a.transpose[1..2, 0..1] }, ->(a) { a.transpose[0..1, 1..2] }],
+      [lambda(&:itself), ->(a) { a[true, 2] }],
+      [->(a) { a[[0, 1], true] }, ->(a) { a[[1, 0], true] }]
+    ]
+    (TYPES + [Numo::RObject, Numo::Bit]).each do |dtype|
+      stores.each do |dst, src|
+        a = dtype.cast([[1, 0, 1, 1], [1, 1, 0, 0], [0, 1, 1, 1], [0, 0, 1, 0]])
+        b = a.dup
+        dst[a].store(src[a])
+        dst[b].store(src[b].dup)
+
+        assert_equal(b.to_a, a.to_a)
+      end
+    end
+  end
+
+  def test_store_of_an_inplace_view_that_overlaps_the_destination
+    a = Numo::Int32.new(5).seq
+    a[1..].store(a[0..-2].inplace)
+
+    assert_equal([0, 0, 1, 2, 3], a.to_a)
+  end
+
+  def test_store_of_a_view_that_overlaps_a_row_picked_by_an_index
+    a = Numo::Int32.new(4, 4).seq
+    a[[1], 1..3] = a[1..1, 0..2]
+
+    assert_equal([4, 4, 5, 6], a[1, true].to_a)
+  end
+
+  def test_store_of_an_array_of_rows_that_overlap_the_destination
+    dtypes = TYPES + [Numo::RObject, Numo::Bit]
+    (dtypes + dtypes.map { |dtype| Class.new(dtype) }).each do |dtype|
+      a = dtype.new(2, 3).store([[1, 0, 0], [0, 1, 1]])
+      rows = [a[1, true], a[0, true]]
+      a.store(rows)
+
+      assert_equal([[0, 1, 1], [1, 0, 0]], a.to_a)
+      assert_equal([[1, 0, 0], [0, 1, 1]], rows.map(&:to_a))
+
+      b = dtype.new(2, 2, 2).store([[[1, 0], [0, 1]], [[1, 1], [0, 0]]])
+      b.store([[b[1, 1, true], b[1, 0, true]], b[0, true, true]])
+
+      assert_equal([[[0, 0], [1, 1]], [[1, 0], [0, 1]]], b.to_a)
+    end
+  end
+
+  def test_store_keeps_a_view_that_is_an_element_of_a_robject
+    a = Numo::RObject[[1, 2], [3, 4]]
+    view = a[0, 0..0]
+    a.store([[view, 5], [6, 7]])
+
+    assert_same(view, a[0, 0])
+  end
+
+  def test_store_of_a_view_of_an_unallocated_array
+    a = Numo::RObject.new(3)
+
+    assert_equal([nil, nil, nil], a.store(a.reverse).to_a)
+  end
+
+  def test_store_raises_for_the_destination_before_a_view_that_no_longer_fits
+    a = Numo::Int32.new(5).seq
+    view = a[1..4]
+    a.send(:initialize_copy, Numo::Int32[1, 2])
+
+    assert_raises(Numo::NArray::ShapeError) { a.store(view) }
+    a.freeze
+    error = assert_raises(RuntimeError) { a.store(view) }
+    assert_equal('cannot write to frozen NArray.', error.message)
+  end
+
+  def test_store_does_not_read_rows_past_the_destination
+    a = Numo::Int32.new(4, 2).seq
+    row = a[1..3, true]
+    a.send(:initialize_copy, Numo::Int32[[1, 2], [3, 4]])
+
+    assert_equal([[10, 20], [30, 40]], a.store([[10, 20], [30, 40], row]).to_a)
+  end
+
   def test_store_keeps_the_offset_of_each_sub_narray
     TYPES.each do |dtype|
       src = dtype.new(2, 8).seq
