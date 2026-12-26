@@ -58,7 +58,7 @@
         return;                                                                                \
       }                                                                                        \
     }                                                                                          \
-    ITER_BINARY_FALLBACK_LOOP(div, tDType)                                                     \
+    ITER_BINARY_FALLBACK_LOOP_ZERODIV(div, tDType)                                             \
   }                                                                                            \
   DEF_BINARY_SELF_FUNC(div, tDType, tNAryClass)                                                \
   DEF_BINARY_FUNC(div, '/', tDType, tNAryClass)

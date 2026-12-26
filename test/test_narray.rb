@@ -3206,6 +3206,31 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_zero_division_error_on_unaligned_arrays
+    ops = %i[/ %]
+    [*INTEGER_TYPES, *UNSIGNED_INTEGER_TYPES].each do |dtype|
+      # An array shares a frozen String, so an offset of 1 leaves its data unaligned,
+      # except for the 8 bit types.
+      unaligned = lambda do |*values|
+        a = dtype.new(values.size)
+        a.store_binary("\0#{dtype[*values].to_binary}".freeze, 1)
+        a
+      end
+      ops.each do |op|
+        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, 0) }
+        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, dtype[1, 0, 2]) }
+        assert_raises(ZeroDivisionError) { dtype[1, 6, 7].public_send(op, unaligned[1, 0, 2]) }
+        assert_equal(0, unaligned[1, 6, 7][1...1].public_send(op, 0).size)
+      end
+      assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].divmod(0) }
+      assert_equal([[0, 3, 3], [1, 0, 1]], unaligned[1, 6, 7].divmod(2).map(&:to_a))
+      assert_equal([0, 3, 3], (unaligned[1, 6, 7] / 2).to_a)
+      assert_equal([1, 0, 1], (unaligned[1, 6, 7] % 2).to_a)
+      assert_equal([1, 3, 2], (dtype[1, 6, 7] / unaligned[1, 2, 3]).to_a)
+      assert_equal([0, 0, 1], (dtype[1, 6, 7] % unaligned[1, 2, 3]).to_a)
+    end
+  end
+
   def test_division_and_shift_of_empty_arrays
     ops = %i[/ % << >>]
     [*INTEGER_TYPES, *UNSIGNED_INTEGER_TYPES, Numo::RObject].each do |dtype|
