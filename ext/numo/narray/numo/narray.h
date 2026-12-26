@@ -21,6 +21,7 @@ extern "C" {
   (NARRAY_VERSION_MAJOR * 10000 + NARRAY_VERSION_MINOR * 100 + NARRAY_VERSION_PATCH)
 
 #include <math.h>
+#include <ruby/atomic.h>
 #include "numo/compat.h"
 #include "numo/template.h"
 #include "numo/extconf.h"
@@ -203,6 +204,10 @@ typedef struct RNArrayData {
   narray_t base;
   char* ptr;
   bool owned;
+  // How many loops are walking this data, which cannot be let go until they are
+  // done. A count, since loops nest, and atomic, since Ractors can walk a
+  // shareable array at the same time.
+  rb_atomic_t lock;
 } narray_data_t;
 
 typedef union {
