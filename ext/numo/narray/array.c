@@ -565,7 +565,7 @@ void Init_nary_array(void) {
    * return type of NArray which would be created from given Array.
    * @overload array_type(ary)
    *   @param [Array] ary
-   *   @return [Class] NArray class
+   *   @return [Class, nil] NArray class, or nil if no type fits all the elements
    * @example
    *  Numo::NArray.array_type([1, 2, 3])
    *  # => Numo::Int32
