@@ -736,6 +736,11 @@ static bool ndloop_needs_copy(VALUE dst, VALUE src) {
   if (!na_view_fits_base(dst) || !na_view_fits_base(src)) {
     return false;
   }
+  // Both sides are inside the buffer now, so the positions below fit in ssize_t
+  // unless the buffer is larger, as a Numo::Bit can be on a 32-bit system.
+  if (data->base.size > (size_t)SSIZE_MAX / nary_element_stride(dst)) {
+    return true;
+  }
   if (ndloop_reads_first(dst, nd, src, ns)) {
     return false;
   }
