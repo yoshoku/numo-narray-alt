@@ -59,7 +59,7 @@ static VALUE nary_mathcast(int argc, VALUE* argv) {
 
   type = na_ary_composition_dtype(argv[0]);
   if (NIL_P(type)) {
-    rb_raise(rb_eTypeError, "includes unknown DataType for upcast");
+    rb_raise(rb_eTypeError, "no NArray type fits all the elements");
   }
   for (i = 1; i < argc; i++) {
     type2 = na_ary_composition_dtype(argv[i]);
