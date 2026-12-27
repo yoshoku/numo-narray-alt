@@ -720,13 +720,15 @@ static bool ndloop_find_range(VALUE v, narray_t* na, ssize_t* beg, ssize_t* end)
   return true;
 }
 
-static bool ndloop_can_overwrite_unread(VALUE dst, VALUE src) {
+static bool ndloop_needs_copy(VALUE dst, VALUE src) {
   narray_t *nd, *ns;
   narray_data_t* data = na_data_holder(dst);
   ssize_t dst_beg, dst_end, src_beg, src_end;
 
   GetNArray(dst, nd);
   GetNArray(src, ns);
+  // Two arrays never write to the same buffer. An array made from a frozen String
+  // reads the String itself, but it gets a buffer of its own before a write.
   if (na_data_holder(src) != data || data->ptr == NULL || nd->size == 0 || ns->size == 0) {
     return false;
   }
@@ -781,8 +783,9 @@ static void iter_copy_bit_elements(na_loop_t* const lp) {
   }
 }
 
-// dup and copy do not fit here. dup of a view raises for a subclass of a numeric
-// class or Numo::Bit, and copy answers the array itself when it is inplace.
+// dup and copy do not fit here. dup raises CastError for an array of a class that
+// inherits from Numo::Int32, Numo::Bit and so on, and copy answers the array
+// itself when it is inplace.
 static VALUE ndloop_copy(VALUE src) {
   ndfunc_arg_in_t ain[1] = { { Qnil, 0 } };
   ndfunc_arg_out_t aout[1] = { { INT2FIX(0), 0 } };
@@ -795,7 +798,7 @@ static VALUE ndloop_copy(VALUE src) {
 }
 
 static VALUE ndloop_copy_if_overlaps(VALUE dst, VALUE src) {
-  return ndloop_can_overwrite_unread(dst, src) ? ndloop_copy(src) : src;
+  return ndloop_needs_copy(dst, src) ? ndloop_copy(src) : src;
 }
 
 // The rows are stored one after another, so all of them are copied before the
@@ -814,6 +817,7 @@ static VALUE ndloop_copy_overlapping_rows(VALUE dst, VALUE rows, int dim) {
       copy = ndloop_copy_if_overlaps(dst, row);
     }
     if (copy != row) {
+      // The caller's Array has to keep its own rows.
       if (copied_rows == rows) {
         copied_rows = rb_ary_dup(rows);
       }
