@@ -538,6 +538,13 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_store_of_a_column_to_the_next_column
+    a = Numo::Int32.new(3, 3).seq
+    a[true, 1] = a[true, 0]
+
+    assert_equal([[0, 0, 2], [3, 3, 5], [6, 6, 8]], a.to_a)
+  end
+
   def test_store_of_an_inplace_view_that_overlaps_the_destination
     a = Numo::Int32.new(5).seq
     a[1..].store(a[0..-2].inplace)
