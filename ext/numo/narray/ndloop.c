@@ -605,6 +605,8 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
   }
   ndloop_keep_source(lp, vna);
   GetNArray(vna, na);
+  // The function itself walks the last nd axes, and only the axes before them are
+  // repeated when their size is 1. So the loops below go from the last axis.
   nd = LARG(lp, j).ndim;
 
   switch (NA_TYPE(na)) {
