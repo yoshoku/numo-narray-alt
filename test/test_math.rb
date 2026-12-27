@@ -3,6 +3,7 @@
 require_relative 'test_helper'
 
 class NArrayMathTest < NArrayTestBase
+  # Bit has no upcast to RObject, because Bit is set up before RObject exists.
   def test_an_array_that_no_type_fits_is_rejected
     [[nil], [nil, nil], [[nil], [nil]], [Numo::Bit[0], 'a']].each do |array|
       assert_raises(TypeError) { Numo::NMath.sqrt(array) }
