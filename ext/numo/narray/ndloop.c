@@ -605,6 +605,8 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
   }
   ndloop_keep_source(lp, vna);
   GetNArray(vna, na);
+  // The function itself walks the last nd axes, and only the axes before them are
+  // repeated when their size is 1. So the loops below go from the last axis.
   nd = LARG(lp, j).ndim;
 
   switch (NA_TYPE(na)) {
@@ -630,7 +632,7 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
     break;
   case NARRAY_VIEW_T:
     LITER(lp, 0, j).pos = NA_VIEW_OFFSET(na);
-    for (k = 0; k < na->ndim; k++) {
+    for (k = na->ndim; k--;) {
       n = na->shape[k];
       sdx = NA_VIEW_STRIDX(na)[k];
       if (n > 1 || nd > 0) {
