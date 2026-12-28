@@ -819,7 +819,6 @@ static bool na_has_nested_index(VALUE idx) {
 // NArray[] fills short rows with 0, and a store would then write to element 0.
 static void check_nested_index_shape(VALUE idx, int ndim, const size_t* shape) {
   size_t len = 0, n;
-  double beg, step;
   long i;
   VALUE v;
   narray_t* na;
@@ -836,8 +835,8 @@ static void check_nested_index_shape(VALUE idx, int ndim, const size_t* shape) {
       ok = na->ndim == ndim - 1 && MEMCMP(na->shape, shape + 1, size_t, na->ndim) == 0;
     } else {
       ok = ndim == 1;
-      if (rb_obj_is_kind_of(v, rb_cRange) || rb_obj_is_kind_of(v, rb_cArithSeq)) {
-        nary_step_sequence(v, &n, &beg, &step);
+      if (ok && (rb_obj_is_kind_of(v, rb_cRange) || rb_obj_is_kind_of(v, rb_cArithSeq))) {
+        nary_step_sequence(v, &n, NULL, NULL);
       }
     }
     len += n;
@@ -871,21 +870,22 @@ static VALUE na_multidim_index(int nidx, VALUE* idx) {
   return index;
 }
 
-// Returns the view to store to. For an index of two or more dimensions, na_aref_main
-// returns a copy, so this returns the view of the flat index instead, and sets buffer
-// to a new array in the shape of the index. The value has to go through the buffer.
-VALUE na_aset_view(int nidx, VALUE* idx, VALUE self, int nd, VALUE type, VALUE* buffer) {
+// na_aref_main returns a copy for an index of two or more dimensions. So the value is
+// stored to that copy, and the copy is stored through the flat index, which gives a view.
+void na_aset_store(
+  int nidx, VALUE* idx, VALUE self, int nd, VALUE value, VALUE (*store)(VALUE, VALUE)
+) {
   VALUE index = na_multidim_index(nidx, idx);
-  narray_t* na;
+  VALUE copy;
 
-  *buffer = Qnil;
   if (NIL_P(index)) {
-    return na_aref_main(nidx, idx, self, 0, nd);
+    store(na_aref_main(nidx, idx, self, 0, nd), value);
+    return;
   }
-  GetNArray(index, na);
-  *buffer = nary_new(type, na->ndim, na->shape);
+  copy = na_aref_main(1, &index, self, 0, nd);
+  store(copy, value);
   index = na_flatten(index);
-  return na_aref_main(1, &index, self, 0, nd);
+  store(na_aref_main(1, &index, self, 0, nd), na_flatten(copy));
 }
 
 static int check_index_count(int argc, int na_ndim, int count_new, int count_rest) {

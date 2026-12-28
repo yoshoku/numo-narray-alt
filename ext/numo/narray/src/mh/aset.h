@@ -155,14 +155,7 @@
       size_t pos;                                                                              \
       int nd = na_get_result_dimension(self, argc, argv, sizeof(tDType), &pos);                \
       if (nd) {                                                                                \
-        VALUE buffer;                                                                          \
-        VALUE a = na_aset_view(argc, argv, self, nd, cT, &buffer);                             \
-        if (NIL_P(buffer)) {                                                                   \
-          tDType##_store(a, argv[argc]);                                                       \
-        } else {                                                                               \
-          tDType##_store(buffer, argv[argc]);                                                  \
-          tDType##_store(a, na_flatten(buffer));                                               \
-        }                                                                                      \
+        na_aset_store(argc, argv, self, nd, argv[argc], tDType##_store);                       \
       } else {                                                                                 \
         tDType x = tDType##_extract_data(argv[argc]);                                          \
         char* ptr = na_get_pointer_for_read_write(self) + pos;                                 \

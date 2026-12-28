@@ -1650,7 +1650,6 @@ static VALUE bit_aset(int argc, VALUE* argv, VALUE self) {
   int nd;
   size_t pos;
   char* ptr;
-  VALUE a, buffer;
   dtype x;
 
   argc--;
@@ -1659,13 +1658,7 @@ static VALUE bit_aset(int argc, VALUE* argv, VALUE self) {
   } else {
     nd = na_get_result_dimension(self, argc, argv, 1, &pos);
     if (nd) {
-      a = na_aset_view(argc, argv, self, nd, cT, &buffer);
-      if (NIL_P(buffer)) {
-        bit_store(a, argv[argc]);
-      } else {
-        bit_store(buffer, argv[argc]);
-        bit_store(a, na_flatten(buffer));
-      }
+      na_aset_store(argc, argv, self, nd, argv[argc], bit_store);
     } else {
       x = bit_extract_data(argv[argc]);
       ptr = na_get_pointer_for_read_write(self);
