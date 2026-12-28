@@ -865,7 +865,7 @@ static bool ndloop_has_broadcast_shape(VALUE v, VALUE args) {
 // the one that ndloop_find_inplace picks after the shape of the result is known.
 static int ndloop_find_written_arg(ndfunc_t* nf, VALUE args) {
   int j;
-  VALUE v;
+  VALUE v, result_type;
 
   if (nf->ain[0].type == OVERWRITE) {
     return nf->ain[0].dim > 0 ? -1 : 0;
@@ -878,10 +878,10 @@ static int ndloop_find_written_arg(ndfunc_t* nf, VALUE args) {
       return -1;
     }
   }
+  result_type = ndloop_get_arg_type(nf, args, nf->aout[0].type);
   for (j = 0; j < nf->nin; j++) {
     v = RARRAY_AREF(args, j);
-    if (IsNArray(v) && TEST_INPLACE(v) &&
-        rb_obj_class(v) == ndloop_get_arg_type(nf, args, nf->aout[0].type) &&
+    if (IsNArray(v) && TEST_INPLACE(v) && rb_obj_class(v) == result_type &&
         ndloop_has_broadcast_shape(v, args)) {
       return j;
     }
