@@ -657,6 +657,206 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
   }
 }
 
+static bool ndloop_axis_stride(VALUE v, narray_t* na, int dim, ssize_t* stride) {
+  int i;
+
+  if (NA_TYPE(na) == NARRAY_VIEW_T) {
+    if (NA_IS_INDEX_AT(na, dim)) {
+      return false;
+    }
+    *stride = NA_STRIDE_AT(na, dim);
+    return true;
+  }
+  *stride = nary_element_stride(v);
+  for (i = dim + 1; i < na->ndim; i++) {
+    *stride *= na->shape[i];
+  }
+  return true;
+}
+
+static ssize_t ndloop_offset(narray_t* na) {
+  return NA_TYPE(na) == NARRAY_VIEW_T ? (ssize_t)NA_VIEW_OFFSET(na) : 0;
+}
+
+// Whether a loop reads each element of src before it writes to that place. It
+// does when src is dst itself, or dst moved to a later place in the buffer.
+static bool ndloop_reads_first(VALUE dst, narray_t* nd, VALUE src, narray_t* ns) {
+  ssize_t dst_stride, src_stride, row_size = nary_element_stride(dst);
+  bool ascending = true;
+  int i;
+
+  if (nd->ndim != ns->ndim) {
+    return false;
+  }
+  for (i = nd->ndim; i--;) {
+    if (nd->shape[i] != ns->shape[i] || !ndloop_axis_stride(dst, nd, i, &dst_stride) ||
+        !ndloop_axis_stride(src, ns, i, &src_stride)) {
+      return false;
+    }
+    if (nd->shape[i] == 1) {
+      continue;
+    }
+    if (dst_stride != src_stride) {
+      return false;
+    }
+    ascending = ascending && dst_stride >= row_size;
+    row_size += dst_stride * (ssize_t)(nd->shape[i] - 1);
+  }
+  return ndloop_offset(nd) == ndloop_offset(ns) ||
+         (ascending && ndloop_offset(nd) < ndloop_offset(ns));
+}
+
+static bool ndloop_find_range(VALUE v, narray_t* na, ssize_t* beg, ssize_t* end) {
+  ssize_t stride, last;
+  int i;
+
+  *beg = *end = ndloop_offset(na);
+  for (i = 0; i < na->ndim; i++) {
+    if (!ndloop_axis_stride(v, na, i, &stride)) {
+      return false;
+    }
+    last = stride * (ssize_t)(na->shape[i] - 1);
+    *(last < 0 ? beg : end) += last;
+  }
+  *end += nary_element_stride(v);
+  return true;
+}
+
+static bool ndloop_needs_copy(VALUE dst, VALUE src) {
+  narray_t *nd, *ns;
+  narray_data_t* data = na_data_holder(dst);
+  ssize_t dst_beg, dst_end, src_beg, src_end;
+
+  GetNArray(dst, nd);
+  GetNArray(src, ns);
+  // Two arrays never write to the same buffer. An array made from a frozen String
+  // reads the String itself, but it gets a buffer of its own before a write.
+  if (na_data_holder(src) != data || data->ptr == NULL || nd->size == 0 || ns->size == 0) {
+    return false;
+  }
+  // The loop raises for a view that its base no longer holds.
+  if (!na_view_fits_base(dst) || !na_view_fits_base(src)) {
+    return false;
+  }
+  // Both sides are inside the buffer now, so the positions below fit in ssize_t
+  // unless the buffer is larger, as a Numo::Bit can be on a 32-bit system.
+  if (data->base.size > (size_t)SSIZE_MAX / nary_element_stride(dst)) {
+    return true;
+  }
+  if (ndloop_reads_first(dst, nd, src, ns)) {
+    return false;
+  }
+  if (!ndloop_find_range(dst, nd, &dst_beg, &dst_end) ||
+      !ndloop_find_range(src, ns, &src_beg, &src_end)) {
+    return true;
+  }
+  return dst_beg < src_end && src_beg < dst_end;
+}
+
+static void iter_copy_elements(na_loop_t* const lp) {
+  size_t i, n, elmsz = lp->args[0].elmsz;
+  ssize_t s1, s2;
+  char *p1, *p2;
+  size_t* idx1;
+
+  INIT_COUNTER(lp, n);
+  INIT_PTR_IDX(lp, 0, p1, s1, idx1);
+  INIT_PTR(lp, 1, p2, s2);
+  if (!idx1 && s1 == (ssize_t)elmsz && s2 == (ssize_t)elmsz) {
+    memcpy(p2, p1, n * elmsz);
+    return;
+  }
+  for (i = 0; i < n; i++) {
+    memcpy(p2, idx1 ? p1 + idx1[i] : p1, elmsz);
+    p1 += s1;
+    p2 += s2;
+  }
+}
+
+static void iter_copy_bit_elements(na_loop_t* const lp) {
+  size_t i, n, p1, p2;
+  ssize_t s1, s2;
+  size_t* idx1;
+  BIT_DIGIT *a1, *a2, x;
+
+  INIT_COUNTER(lp, n);
+  INIT_PTR_BIT_IDX(lp, 0, a1, p1, s1, idx1);
+  INIT_PTR_BIT(lp, 1, a2, p2, s2);
+  for (i = 0; i < n; i++) {
+    LOAD_BIT(a1, idx1 ? p1 + idx1[i] : p1, x);
+    STORE_BIT(a2, p2, x);
+    p1 += s1;
+    p2 += s2;
+  }
+}
+
+// dup and copy do not fit here. dup raises CastError for an array of a class that
+// inherits from Numo::Int32, Numo::Bit and so on, and copy answers the array
+// itself when it is inplace.
+static VALUE ndloop_copy(VALUE src) {
+  ndfunc_arg_in_t ain[1] = { { Qnil, 0 } };
+  ndfunc_arg_out_t aout[1] = { { INT2FIX(0), 0 } };
+  ndfunc_t ndf = { iter_copy_elements, FULL_LOOP_NIP, 1, 1, ain, aout };
+
+  if (RTEST(rb_obj_is_kind_of(src, numo_cBit))) {
+    ndf.func = iter_copy_bit_elements;
+  }
+  return na_ndloop(&ndf, 1, src);
+}
+
+static VALUE ndloop_copy_if_overlaps(VALUE dst, VALUE src) {
+  return ndloop_needs_copy(dst, src) ? ndloop_copy(src) : src;
+}
+
+// The rows are stored one after another, so all of them are copied before the
+// first one is written.
+static VALUE ndloop_copy_overlapping_rows(VALUE dst, VALUE rows, int dim) {
+  VALUE row, copy, copied_rows = rows;
+  narray_t* na;
+  long i;
+
+  GetNArray(dst, na);
+  for (i = 0; dim < na->ndim - 1 && (size_t)i < na->shape[dim] && i < RARRAY_LEN(rows); i++) {
+    row = copy = RARRAY_AREF(rows, i);
+    if (RB_TYPE_P(row, T_ARRAY)) {
+      copy = ndloop_copy_overlapping_rows(dst, row, dim + 1);
+    } else if (IsNArray(row)) {
+      copy = ndloop_copy_if_overlaps(dst, row);
+    }
+    if (copy != row) {
+      // The caller's Array has to keep its own rows.
+      if (copied_rows == rows) {
+        copied_rows = rb_ary_dup(rows);
+      }
+      rb_ary_store(copied_rows, i, copy);
+    }
+  }
+  return copied_rows;
+}
+
+// A function that takes whole axes (dim > 0) reads and writes in its own order,
+// so only the functions that go element by element are handled.
+static void ndloop_copy_overlapping_args(ndfunc_t* nf, VALUE args) {
+  int j;
+  VALUE dst, src;
+
+  if (nf->nin < 2 || nf->ain[0].type != OVERWRITE || nf->ain[0].dim > 0) {
+    return;
+  }
+  dst = RARRAY_AREF(args, 0);
+  for (j = 1; j < nf->nin; j++) {
+    if (RB_TYPE_P(nf->ain[j].type, T_SYMBOL) || nf->ain[j].type == OVERWRITE) {
+      continue;
+    }
+    src = RARRAY_AREF(args, j);
+    if (RB_TYPE_P(src, T_ARRAY)) {
+      RARRAY_ASET(args, j, ndloop_copy_overlapping_rows(dst, src, 0));
+    } else if (IsNArray(src)) {
+      RARRAY_ASET(args, j, ndloop_copy_if_overlaps(dst, src));
+    }
+  }
+}
+
 static void ndloop_init_args(ndfunc_t* nf, na_md_loop_t* lp, VALUE args) {
   int i, j;
   VALUE v;
@@ -1511,6 +1711,7 @@ static VALUE na_ndloop_main(ndfunc_t* nf, VALUE args, void* opt_ptr) {
 
   // cast arguments to NArray
   copy_flag = ndloop_cast_args(nf, args);
+  ndloop_copy_overlapping_args(nf, args);
 
   // allocate ndloop struct
   ndloop_alloc(&lp, nf, args, opt_ptr, copy_flag, loop_narray);
@@ -1874,6 +2075,7 @@ na_ndloop_store_rarray(ndfunc_t* nf, VALUE nary, VALUE rary) {
 
   // cast arguments to NArray
   // ndloop_cast_args(nf, args);
+  ndloop_copy_overlapping_args(nf, args);
 
   // allocate ndloop struct
   ndloop_alloc(&lp, nf, args, NULL, 0, loop_store_rarray);
@@ -1894,6 +2096,7 @@ na_ndloop_store_rarray2(ndfunc_t* nf, VALUE nary, VALUE rary, VALUE opt) {
 
   // cast arguments to NArray
   // ndloop_cast_args(nf, args);
+  ndloop_copy_overlapping_args(nf, args);
 
   // allocate ndloop struct
   ndloop_alloc(&lp, nf, args, NULL, 0, loop_store_rarray);
