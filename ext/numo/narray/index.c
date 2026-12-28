@@ -805,6 +805,42 @@ na_aref_main(int nidx, VALUE* idx, VALUE self, int keep_dim, int nd) {
   return na_aref_md(nidx, idx, self, keep_dim, nd);
 }
 
+static bool na_has_nested_index(VALUE idx) {
+  long i;
+
+  for (i = 0; i < RARRAY_LEN(idx); i++) {
+    if (RB_TYPE_P(RARRAY_AREF(idx, i), T_ARRAY) || IsNArray(RARRAY_AREF(idx, i))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// na_aref_main copies the elements that an index of two or more dimensions picks,
+// so a store to its result is lost. For such an index, this makes *idx flat and
+// returns a new array in the shape of the index, to store the value there first.
+VALUE na_aset_new_buffer(int nidx, VALUE* idx, VALUE type) {
+  VALUE index = idx[0], buffer;
+  narray_t* na;
+
+  if (nidx != 1) {
+    return Qnil;
+  }
+  if (RB_TYPE_P(index, T_ARRAY) && na_has_nested_index(index)) {
+    index = rb_apply(numo_cNArray, id_bracket, index);
+  }
+  if (!IsNArray(index) || rb_obj_class(index) == numo_cBit) {
+    return Qnil;
+  }
+  GetNArray(index, na);
+  if (na->ndim < 2) {
+    return Qnil;
+  }
+  buffer = nary_new(type, na->ndim, na->shape);
+  idx[0] = na_flatten(index);
+  return buffer;
+}
+
 static int check_index_count(int argc, int na_ndim, int count_new, int count_rest) {
   int result_nd = na_ndim + count_new;
 
