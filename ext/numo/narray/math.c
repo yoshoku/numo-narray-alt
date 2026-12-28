@@ -58,6 +58,9 @@ static VALUE nary_mathcast(int argc, VALUE* argv) {
   int i;
 
   type = na_ary_composition_dtype(argv[0]);
+  if (NIL_P(type)) {
+    rb_raise(rb_eTypeError, "no NArray type fits all the elements");
+  }
   for (i = 1; i < argc; i++) {
     type2 = na_ary_composition_dtype(argv[i]);
     type = nary_math_cast2(type, type2);

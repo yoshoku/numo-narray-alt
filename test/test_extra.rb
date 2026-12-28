@@ -904,6 +904,24 @@ class NArrayExtraTest < NArrayTestBase
     assert_equal(Numo::Int32[1, 2, 3], a)
   end
 
+  # Bit has no upcast to RObject, because Bit is set up before RObject exists.
+  def test_an_array_that_no_type_fits_is_rejected
+    [[nil], [nil, nil], [[nil], [nil]], Set[nil], [Numo::Bit[0], 'a']].each do |array|
+      assert_raises(TypeError) { Numo::NArray.cast(array) }
+      assert_raises(TypeError) { Numo::NArray.asarray(array) }
+    end
+    assert_raises(TypeError) { Numo::NArray.parse('nil nil') }
+    %i[concatenate hstack vstack dstack column_stack].each do |stack|
+      assert_raises(TypeError) { Numo::NArray.public_send(stack, [[nil], [nil]]) }
+    end
+    %i[concatenate hstack].each do |stack|
+      assert_raises(TypeError) { Numo::NArray.public_send(stack, [Numo::Bit[0], Numo::RObject[1]]) }
+    end
+
+    assert_predicate(Numo::DFloat.cast([nil])[0], :nan?)
+    assert_equal([1.5, 2.5], Numo::NArray.concatenate([[nil, 1.5], [2.5]])[1..].to_a)
+  end
+
   def test_triu_indices
     TYPES.each do |dtype|
       a = dtype.new(3, 3).seq + 1
