@@ -393,8 +393,8 @@ module Numo
     #   #  [4, 999, 5, 6, 999, 7]]
 
     def insert(indice, values, axis: nil)
+      values = self.class.asarray(values)
       if axis
-        values = self.class.asarray(values)
         nd = values.ndim
         midx = ([:new] * (ndim - nd)) + ([true] * nd)
         case indice
@@ -404,9 +404,11 @@ module Numo
         end
         values = values[*midx]
       else
-        values = self.class.asarray(values).flatten
+        values = values.flatten
       end
       idx = Int64.asarray(indice)
+      raise ShapeError, 'indice should be 1-dimensional' if idx.ndim > 1
+
       nidx = idx.size
       if nidx == 1
         nidx = values.shape[axis || 0]
