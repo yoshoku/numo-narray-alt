@@ -1058,7 +1058,10 @@ class NArrayTest < NArrayTestBase
   end
 
   def test_aset_with_an_index_array_of_rows_in_different_shapes
-    [[[1, 2], [3]], [[], [1, 2]], [[1, 2], 3], [[1..2], [3]], [[1, 2], Numo::Int32[3]]].each do |index|
+    [
+      [[1, 2], [3]], [[], [1, 2]], [[1, 2], 3], [[1, 2], [3, []]], [[1..2], [3]], [[(1..3).step(2)], [3]],
+      [[1, 2], Numo::Int32[3]], [Numo::Int32[[1, 2]], Numo::Int32[[3]]]
+    ].each do |index|
       a = Numo::Int32[10, 11, 12, 13]
 
       assert_raises(Numo::NArray::ShapeError, index.inspect) { a[index] = 7 }
@@ -1066,9 +1069,19 @@ class NArrayTest < NArrayTestBase
     end
 
     a = Numo::Int32[10, 11, 12, 13]
-    a[[[1..2], Numo::Int32[3, 1]]] = 7
+    a[[[1..2], [(1..3).step(2)], Numo::Int32[3, 1]]] = 7
 
     assert_equal([10, 7, 7, 7], a.to_a)
+  end
+
+  def test_aset_of_an_empty_array_with_an_index_array_of_two_dimensions
+    [Numo::Int32, Numo::DFloat, Numo::RObject, Numo::Bit].each do |dtype|
+      a = dtype[1, 1, 1, 1]
+      a[Numo::Int32[[0], [3]]] = dtype.new(0)
+      a[Numo::Int32[[0, 1], [2, 3]]] = dtype.new(0, 1, 1)
+
+      assert_equal([1, 1, 1, 1], a.to_a, dtype)
+    end
   end
 
   def test_aset_with_an_index_array_of_two_dimensions_for_one_axis
