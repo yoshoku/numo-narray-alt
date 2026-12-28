@@ -1057,6 +1057,27 @@ class NArrayTest < NArrayTestBase
     assert_raises(Numo::NArray::ShapeError) { a[index] = Numo::Int32[1, 2, 3] }
   end
 
+  def test_aset_with_an_index_array_of_rows_in_different_shapes
+    [[[1, 2], [3]], [[], [1, 2]], [[1, 2], 3], [[1..2], [3]], [[1, 2], Numo::Int32[3]]].each do |index|
+      a = Numo::Int32[10, 11, 12, 13]
+
+      assert_raises(Numo::NArray::ShapeError, index.inspect) { a[index] = 7 }
+      assert_equal([10, 11, 12, 13], a.to_a, index.inspect)
+    end
+
+    a = Numo::Int32[10, 11, 12, 13]
+    a[[[1..2], Numo::Int32[3, 1]]] = 7
+
+    assert_equal([10, 7, 7, 7], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_for_one_axis
+    a = Numo::Int32.zeros(3, 3)
+
+    assert_raises(IndexError) { a[Numo::Int32[[0, 1], [1, 2]], 0] = 9 }
+    assert_equal([0] * 9, a.flatten.to_a)
+  end
+
   def test_aset_with_a_mask_of_two_dimensions
     a = Numo::Int32[[1, 2], [3, 4]]
     a[Numo::Bit[[1, 0], [0, 1]]] = 7

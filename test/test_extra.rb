@@ -214,6 +214,20 @@ class NArrayExtraTest < NArrayTestBase
     end
   end
 
+  def test_delete_with_an_index_array_of_two_dimensions
+    a = Numo::Int32[[1, 2, 3], [4, 5, 6]]
+
+    assert_equal([1, 4, 5], a.delete([[1, 2], [5, 1]]).to_a)
+    assert_equal([[2], [5]], a.delete([[0], [2]], 1).to_a)
+  end
+
+  def test_insert_with_an_index_array_of_two_dimensions
+    a = Numo::Int32[[1, 2, 3], [4, 5, 6]]
+
+    assert_raises(Numo::NArray::ShapeError) { a.insert([[1], [2]], [7, 8]) }
+    assert_raises(Numo::NArray::ShapeError) { a.insert([[1, 2]], 9, axis: 1) }
+  end
+
   def test_insert
     TYPES.each do |dtype|
       a = dtype[[1, 2], [3, 4], [5, 6]]
