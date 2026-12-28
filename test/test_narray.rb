@@ -1028,6 +1028,60 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_aset_with_an_index_array_of_two_dimensions
+    index = Numo::Int32[[0, 1], [3, 4]]
+    (TYPES + [Numo::RObject, Numo::Bit]).each do |dtype|
+      [index, index.to_a, [index[0, true], index[1, true]]].each do |idx|
+        a = dtype.zeros(6)
+        a[idx] = 1
+
+        assert_equal([1, 1, 0, 1, 1, 0], a.to_a)
+
+        a[idx] = [[1, 0], [0, 1]]
+
+        assert_equal([1, 0, 0, 0, 1, 0], a.to_a)
+      end
+    end
+  end
+
+  def test_aset_with_an_index_array_repeats_the_value_in_the_shape_of_the_index
+    index = Numo::Int32[[0, 1], [3, 4]]
+    a = Numo::Int32.zeros(2, 3)
+    a[index] = Numo::Int32[7, 8]
+
+    assert_equal([[7, 8, 0], [7, 8, 0]], a.to_a)
+
+    a[index] = Numo::Int32[[5], [6]]
+
+    assert_equal([[5, 5, 0], [6, 6, 0]], a.to_a)
+    assert_raises(Numo::NArray::ShapeError) { a[index] = Numo::Int32[1, 2, 3] }
+  end
+
+  def test_aset_with_a_mask_of_two_dimensions
+    a = Numo::Int32[[1, 2], [3, 4]]
+    a[Numo::Bit[[1, 0], [0, 1]]] = 7
+
+    assert_equal([[7, 2], [3, 7]], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_on_a_view
+    a = Numo::Int32.zeros(2, 4)
+    a[true, [3, 1]][Numo::Int32[[0], [-1]]] = [[1], [2]]
+
+    assert_equal([[0, 0, 0, 1], [0, 2, 0, 0]], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_that_fails_writes_nothing
+    a = Numo::Int32.zeros(4)
+
+    assert_raises(IndexError) { a[Numo::Int32[[0, 1], [2, 4]]] = 1 }
+    assert_equal([0, 0, 0, 0], a.to_a)
+
+    a[Numo::Int32.new(0, 2)] = 1
+
+    assert_equal([0, 0, 0, 0], a.to_a)
+  end
+
   def test_index_array_on_a_zero_dimensional_array
     [Numo::DFloat, Numo::Int32, Numo::RObject, Numo::Bit].each do |dtype|
       [dtype.cast(1), dtype[0, 0, 1][2, false]].each do |a|
