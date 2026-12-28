@@ -32,3 +32,4 @@ node_modules/
 /doc/*
 !/doc/*.rdoc
 tracker.tex
+dev/

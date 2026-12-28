@@ -17,14 +17,14 @@ end
 Gem::Specification.new do |spec| # rubocop:disable Metrics/BlockLength
   spec.name          = 'numo-narray-alt'
   spec.version       = NARRAY_VERSION
-  spec.authors       = ['yoshoku']
+  spec.authors       = ['yoshoku', 'Juha Korpela']
   spec.description   = <<~DESC
     Numo::NArray Alternative is a project forked from Numo::NArray.
     The project aims to support the latest Ruby features,
     release bug fixes as quickly as possible, and adopt modern development practices.
   DESC
-  spec.summary       = 'Numo::NArray Alternative is a project forked from Numo::NArray.'
-  spec.homepage      = 'https://github.com/yoshoku/numo-narray-alt'
+  spec.summary  = 'EcoFinSys C++23 fork of Numo::NArray Alternative.'
+  spec.homepage = 'https://github.com/jkorpela/numo-narray-alt'
   spec.license       = 'BSD-3-Clause'
   spec.required_ruby_version = '>= 3.2.0'
 
