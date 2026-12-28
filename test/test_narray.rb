@@ -2256,6 +2256,44 @@ class NArrayTest < NArrayTestBase
     assert_equal(a, view)
   end
 
+  def test_inplace_on_an_index_view_of_a_robject_keeps_its_results_through_the_gc
+    ints = Array.new(6) { |i| (2**70) + i }
+    a = Numo::RObject.new(6).store(ints)
+    view = a[[5, 3, 1, 0, 2, 4]]
+    begin
+      GC.stress = true
+      view.inplace + 1
+    ensure
+      GC.stress = false
+    end
+    assert_equal(ints.map { |x| x + 1 }, a.to_a)
+  end
+
+  def test_inplace_on_an_index_view_of_a_robject_keeps_the_elements_it_reads_through_the_gc
+    a = Numo::RObject.new(6).store(Array.new(6) { |i| (2**70) + i })
+    clearer = Object.new
+    clearer.define_singleton_method(:+) do |_|
+      a.fill(nil)
+      0
+    end
+    a[5] = clearer
+    view = a[[5, 3, 1, 0, 2, 4]]
+    begin
+      GC.stress = true
+      view.inplace + 1
+    ensure
+      GC.stress = false
+    end
+    assert_equal(Array.new(5) { |i| (2**70) + i + 1 } + [0], a.to_a)
+  end
+
+  def test_a_work_buffer_of_a_robject_that_is_too_large_raises
+    lengths = [2, 3, 3, 5, 5, 7, 11, 13, 31, 41, 61, 151, 331, 1321]
+    assert_equal((2**61) - 2, lengths.inject(:*))
+    view = Numo::RObject.new(*[1] * lengths.size).fill(0)[*lengths.map { |n| Array.new(n, 0) }]
+    assert_raises(NoMemoryError) { view.argmax }
+  end
+
   def test_inplace_bang
     a = Numo::DFloat[1, 2, 3]
     refute_predicate(a, :inplace?)
@@ -2911,6 +2949,230 @@ class NArrayTest < NArrayTestBase
     assert_equal([0.0, 1.0], v.to_a)
   end
 
+  def test_initialize_lets_go_of_data_too_small_for_a_larger_shape
+    ones = [1] * 4096
+    [*TYPES, Numo::Bit].each do |dtype|
+      a = dtype.new(4).fill(1)
+      a.send(:initialize, [4096])
+      assert_raises(RuntimeError, dtype.to_s) { a.to_a }
+      assert_equal(ones, a.fill(1).to_a, dtype.to_s)
+    end
+
+    bytes = [0.0, 1.0].pack('d*').freeze
+    b = Numo::DFloat.new(2)
+    b.store_binary(bytes)
+    b.send(:initialize, [4096])
+    assert_raises(RuntimeError) { b.to_a }
+    assert_equal(4096, b.seq.to_a.size)
+    assert_equal([0.0, 1.0], bytes.unpack('d*'))
+  end
+
+  def test_marshal_load_takes_data_for_a_larger_robject
+    a = Numo::RObject.new(2).store([+'a', +'b'])
+    a.marshal_load([1, [4096], 0, Array.new(4096) { +'z' }])
+    GC.start
+    assert_equal([4096], a.shape)
+    assert_equal(['z'] * 4096, a.to_a)
+  end
+
+  def test_initialize_keeps_data_that_still_fits
+    a = Numo::DFloat.new(8).seq
+    a.send(:initialize, [2, 4])
+    assert_equal([[0.0, 1.0, 2.0, 3.0], [4.0, 5.0, 6.0, 7.0]], a.to_a)
+    a.send(:initialize, [4])
+    assert_equal([0.0, 1.0, 2.0, 3.0], a.to_a)
+  end
+
+  def test_a_view_of_a_base_that_grew_reads_its_new_data
+    a = Numo::DFloat.new(8).seq
+    v = a[2..5]
+    a.send(:initialize, [16])
+    assert_raises(RuntimeError) { v.to_a }
+    a.seq
+    assert_equal([2.0, 3.0, 4.0, 5.0], v.to_a)
+  end
+
+  def test_initialize_lets_go_of_the_data_held_after_reading_the_shape
+    a = Numo::DFloat.new(8).seq
+    size = Object.new
+    size.define_singleton_method(:to_int) do
+      a.send(:initialize, [4096])
+      a.seq
+      16
+    end
+    a.send(:initialize, [size])
+    assert_equal([16], a.shape)
+    assert_equal((0...16).map(&:to_f), a.to_a)
+  end
+
+  def test_an_array_a_loop_is_walking_keeps_its_data
+    a = Numo::DFloat.new(8).seq
+    [a, a[2..5]].each do |walked|
+      walked.each do
+        a.free
+        err = assert_raises(RuntimeError) { a.send(:initialize, [4096]) }
+        assert_match(/in use by an operation/, err.message)
+        err = assert_raises(RuntimeError) { a.marshal_load([1, [8], 0, "\0" * 64]) }
+        assert_match(/in use by an operation/, err.message)
+      end
+    end
+    assert_equal([8], a.shape)
+    assert_equal((0...8).map(&:to_f), a.to_a)
+  end
+
+  def test_initialize_refuses_a_loop_started_while_reading_the_shape
+    a = Numo::DFloat.new(8).seq
+    fiber = Fiber.new { a.each { Fiber.yield } }
+    size = Object.new
+    size.define_singleton_method(:to_int) do
+      fiber.resume
+      4096
+    end
+    assert_raises(RuntimeError) { a.send(:initialize, [size]) }
+    fiber.resume while fiber.alive?
+    assert_equal((0...8).map(&:to_f), a.to_a)
+  end
+
+  def test_initialize_refuses_a_held_array_before_reading_the_shape
+    a = Numo::DFloat.new(4).seq
+    read = false
+    size = Object.new
+    size.define_singleton_method(:to_int) do
+      read = true
+      4
+    end
+    a.each_with_index do |_, i|
+      assert_raises(RuntimeError) { a.send(:initialize, [size]) } if i.zero?
+    end
+    refute(read)
+  end
+
+  def test_an_element_cannot_free_the_robject_array_its_operation_walks
+    a = Numo::RObject.new(4).store([1, 2, 3, 4])
+    frees = Object.new
+    frees.define_singleton_method(:+) do |_|
+      a.free
+      1
+    end
+    a[0] = frees
+    assert_equal([1, 3, 4, 5], (a + 1).to_a)
+    assert_equal(frees, a[0])
+    assert_equal([2, 3, 4], a[1..3].to_a)
+  end
+
+  def test_the_hold_on_an_array_lasts_as_long_as_its_loops
+    a = Numo::DFloat.new(4).seq
+    a.each do |x|
+      a.each { nil }
+      assert_raises(RuntimeError) { a.send(:initialize, [4]) } if x.zero?
+    end
+    assert_raises(IndexError) { a.each { |x| raise IndexError if x == 1 } }
+    fiber = Fiber.new { a.each { Fiber.yield } }
+    fiber.resume
+    assert_raises(RuntimeError) { a.send(:initialize, [4]) }
+    a.free
+    assert_equal([0.0, 1.0, 2.0, 3.0], a.to_a)
+    fiber.resume while fiber.alive?
+    a.send(:initialize, [4])
+    a.free
+    assert_raises(RuntimeError) { a.to_a }
+  end
+
+  def test_a_loop_over_frozen_binary_input_survives_a_write_and_gc
+    script = <<~RUBY
+      require "numo/narray"
+      # from_binary copies the input, so the source String may be collected.
+      a = Numo::DFloat.from_binary([1.0, 2.0].pack("d*").freeze)
+      seen = []
+      a.each_with_index do |value, i|
+        seen << value
+        next unless i.zero?
+        a[0] = 9
+        GC.start
+      end
+      print [seen, a.to_a].inspect
+    RUBY
+    assert_equal('[[1.0, 2.0], [9.0, 2.0]]', run_ruby_in_child(script))
+  end
+
+  def test_writes_and_a_larger_shape_let_go_of_the_string_an_array_shared
+    values = [1.0, 2.0]
+    %i[fill inplace_add grow].each do |write|
+      string = values.pack('d*')
+      string.instance_variable_set(:@unshareable, Thread.current)
+      a = Numo::DFloat.from_binary(string.freeze)
+      case write
+      when :fill then a.fill(0)
+      when :inplace_add then a.inplace + 1
+      when :grow then a.send(:initialize, [4096])
+      end
+      assert_predicate(Ractor.make_shareable(a), :frozen?, write.to_s)
+    end
+  end
+
+  # The GC finds objects through stale stack slots, which the rest of a test run
+  # leaves behind, so what it collects is checked in a fresh process.
+  def run_ruby_in_child(script)
+    includes = $LOAD_PATH.map { |p| "-I#{p}" }
+    out_r, out_w = IO.pipe
+    err_r, err_w = IO.pipe
+    pid = Process.spawn(RbConfig.ruby, *includes, '-e', script, out: out_w, err: err_w)
+    out_w.close
+    err_w.close
+    readers = [out_r, err_r].map { |r| Thread.new { r.read } }
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 60
+    until Process.waitpid(pid, Process::WNOHANG)
+      if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+        Process.kill('KILL', pid)
+        Process.waitpid(pid)
+        readers.each(&:kill)
+        flunk('the child did not finish in 60 seconds')
+      end
+      sleep 0.05
+    end
+    output, errors = readers.map(&:value)
+    assert_predicate(Process.last_status, :success?, errors)
+    output
+  end
+
+  def test_an_operation_gives_back_its_holds_before_extracting_its_results
+    a = Numo::Int64[2**62, (2**62) + 5]
+    GC.stress = true
+    results = Array.new(3) { a.minmax }
+    GC.stress = false
+    assert_equal([[2**62, (2**62) + 5]] * 3, results)
+  ensure
+    GC.stress = false
+  end
+
+  def test_a_store_lets_go_of_each_row_once_it_is_read
+    row = Numo::DFloat[1, 2]
+    dst = Numo::DFloat.new(2, 2)
+    frees = Class.new(Numeric) do
+      define_method(:to_f) do
+        row.free
+        3.0
+      end
+    end
+    dst.store([row, [frees.new, 4.0]])
+    assert_equal([[1.0, 2.0], [3.0, 4.0]], dst.to_a)
+    assert_raises(RuntimeError) { row.to_a }
+  end
+
+  def test_store_binary_copies_a_frozen_string_into_an_array_a_loop_is_walking
+    a = Numo::DFloat.new(4).seq
+    bytes = [10.0, 20.0, 30.0, 40.0].pack('d*').freeze
+    seen = []
+    a.each do |x|
+      seen << x
+      a.store_binary(bytes) if x.zero?
+    end
+    assert_equal([0.0, 20.0, 30.0, 40.0], seen)
+    a[0] = 1
+    assert_equal([1.0, 20.0, 30.0, 40.0], a.to_a)
+    assert_equal([10.0, 20.0, 30.0, 40.0], bytes.unpack('d*'))
+  end
+
   def test_reshape_unfixed_dimension
     a = Numo::DFloat.new(6).seq
     assert_equal([2, 3], a.reshape(2, nil).shape)
@@ -2982,6 +3244,31 @@ class NArrayTest < NArrayTestBase
       a = dtype[1, 2, 3]
       assert_raises(ZeroDivisionError) { a / dtype[0, 1, 1] }
       assert_raises(ZeroDivisionError) { a % dtype[1, 0, 1] }
+    end
+  end
+
+  def test_zero_division_error_on_unaligned_arrays
+    ops = %i[/ %]
+    [*INTEGER_TYPES, *UNSIGNED_INTEGER_TYPES].each do |dtype|
+      # An array shares a frozen String, so an offset of 1 leaves its data unaligned,
+      # except for the 8 bit types.
+      unaligned = lambda do |*values|
+        a = dtype.new(values.size)
+        a.store_binary("\0#{dtype[*values].to_binary}".freeze, 1)
+        a
+      end
+      ops.each do |op|
+        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, 0) }
+        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, dtype[1, 0, 2]) }
+        assert_raises(ZeroDivisionError) { dtype[1, 6, 7].public_send(op, unaligned[1, 0, 2]) }
+        assert_equal(0, unaligned[1, 6, 7][1...1].public_send(op, 0).size)
+      end
+      assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].divmod(0) }
+      assert_equal([[0, 3, 3], [1, 0, 1]], unaligned[1, 6, 7].divmod(2).map(&:to_a))
+      assert_equal([0, 3, 3], (unaligned[1, 6, 7] / 2).to_a)
+      assert_equal([1, 0, 1], (unaligned[1, 6, 7] % 2).to_a)
+      assert_equal([1, 3, 2], (dtype[1, 6, 7] / unaligned[1, 2, 3]).to_a)
+      assert_equal([0, 0, 1], (dtype[1, 6, 7] % unaligned[1, 2, 3]).to_a)
     end
   end
 

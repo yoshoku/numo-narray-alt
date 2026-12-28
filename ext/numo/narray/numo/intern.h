@@ -70,6 +70,16 @@ VALUE numo_na_upcast(VALUE type1, VALUE type2);
 
 void na_release_lock(VALUE); // currently do nothing
 
+// A loop holds the data of each array it walks while it runs Ruby between the
+// elements. The hold is on the array that owns the data, kept as its struct,
+// since the GC can move the VALUE.
+narray_data_t* na_data_holder(VALUE);
+void na_lock(narray_data_t*);
+void na_unlock(narray_data_t*);
+int na_locked_p(VALUE);
+// The String an array shares its data with, or nil if it owns its data.
+VALUE na_data_source(VALUE);
+
 // used in reduce methods
 #define na_reduce_dimension nary_reduce_dimension
 VALUE nary_reduce_dimension(

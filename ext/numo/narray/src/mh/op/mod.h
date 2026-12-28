@@ -58,7 +58,7 @@
         return;                                                                                \
       }                                                                                        \
     }                                                                                          \
-    ITER_BINARY_FALLBACK_LOOP(mod, tDType)                                                     \
+    ITER_BINARY_FALLBACK_LOOP_ZERODIV(mod, tDType)                                             \
   }                                                                                            \
   DEF_BINARY_SELF_FUNC(mod, tDType, tNAryClass)                                                \
   DEF_BINARY_FUNC(mod, '%', tDType, tNAryClass)
