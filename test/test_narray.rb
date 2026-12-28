@@ -2413,6 +2413,70 @@ class NArrayTest < NArrayTestBase
     assert_raises(NoMemoryError) { view.argmax }
   end
 
+  def test_inplace_with_an_operand_that_overlaps_the_result
+    pairs = [
+      [lambda(&:inplace), lambda(&:reverse)],
+      [lambda(&:inplace), ->(a) { a.reverse.inplace }],
+      [lambda(&:itself), ->(a) { a.transpose.inplace }],
+      [->(a) { a[1.., true].inplace }, ->(a) { a[0..-2, true] }],
+      [->(a) { a[0..-2, true].inplace }, ->(a) { a[1.., true] }],
+      [lambda(&:inplace), ->(a) { a[0..0, true] }],
+      [->(a) { a[0..0, true].inplace }, ->(a) { a.reverse.inplace }],
+      [->(a) { a[[2, 0], true].inplace }, ->(a) { a[[0, 1], true] }]
+    ]
+    [Numo::Int32, Numo::DFloat, Numo::DComplex, Numo::RObject].each do |dtype|
+      pairs.each do |left, right|
+        a = dtype.new(3, 3).seq(1)
+        expected = left[a.dup].dup - right[a.dup].dup
+
+        assert_equal(expected.to_a, (left[a] - right[a]).to_a)
+      end
+    end
+  end
+
+  def test_inplace_writes_the_result_to_the_array_that_overlaps_the_operand
+    a = Numo::Int32.new(6).seq
+    result = a[1..].inplace + a[0..-2]
+
+    assert_equal([[1, 3, 5, 7, 9], [0, 1, 3, 5, 7, 9]], [result.to_a, a.to_a])
+
+    b = Numo::Bit[1, 0, 0, 1, 0]
+    result = b.inplace ^ b.reverse
+
+    assert_equal([[1, 1, 0, 1, 1]] * 2, [result.to_a, b.to_a])
+  end
+
+  def test_inplace_writes_the_result_to_the_second_operand
+    a = Numo::Int32[[1, 2], [3, 4]]
+    result = a.reverse + a.inplace
+
+    assert_equal([[[5, 5], [5, 5]]] * 2, [result.to_a, a.to_a])
+
+    b = Numo::Int32[[1, 2], [3, 4]]
+    result = b[0, true].inplace + b.inplace
+
+    assert_equal([[[2, 4], [4, 6]]] * 2, [result.to_a, b.to_a])
+  end
+
+  def test_inplace_division_by_an_element_of_the_array_itself
+    a = Numo::Int32[6, 13, 20]
+    result = a.inplace % a[0...1]
+
+    assert_equal([[0, 1, 2], [0, 1, 2]], [result.to_a, a.to_a])
+
+    b = Numo::Int32[6, 13, 20]
+    quotient, remainder = b.inplace.divmod(b[0...1])
+
+    assert_equal([[1, 2, 3], [0, 1, 2]], [quotient.to_a, remainder.to_a])
+  end
+
+  def test_inplace_clip_by_views_of_the_array_itself
+    a = Numo::Int32[2, 5, 3, 9]
+    a[1..].inplace.clip(Numo::Int32.zeros(3), a[0..-2])
+
+    assert_equal([2, 2, 3, 3], a.to_a)
+  end
+
   def test_inplace_bang
     a = Numo::DFloat[1, 2, 3]
     refute_predicate(a, :inplace?)
