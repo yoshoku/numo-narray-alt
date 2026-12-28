@@ -155,8 +155,8 @@
       size_t pos;                                                                              \
       int nd = na_get_result_dimension(self, argc, argv, sizeof(tDType), &pos);                \
       if (nd) {                                                                                \
-        VALUE buffer = na_aset_new_buffer(argc, argv, cT);                                     \
-        VALUE a = na_aref_main(argc, argv, self, 0, nd);                                       \
+        VALUE buffer;                                                                          \
+        VALUE a = na_aset_view(argc, argv, self, nd, cT, &buffer);                             \
         if (NIL_P(buffer)) {                                                                   \
           tDType##_store(a, argv[argc]);                                                       \
         } else {                                                                               \

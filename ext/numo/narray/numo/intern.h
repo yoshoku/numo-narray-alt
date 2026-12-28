@@ -121,7 +121,7 @@ int nary_get_result_dimension(
 );
 #define na_aref_main nary_aref_main
 VALUE nary_aref_main(int nidx, VALUE* idx, VALUE self, int keep_dim, int nd);
-#define na_aset_new_buffer nary_aset_new_buffer
-VALUE nary_aset_new_buffer(int nidx, VALUE* idx, VALUE type);
+#define na_aset_view nary_aset_view
+VALUE nary_aset_view(int nidx, VALUE* idx, VALUE self, int nd, VALUE type, VALUE* buffer);
 
 #endif /* ifndef INTERN_H */

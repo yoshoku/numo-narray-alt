@@ -816,11 +816,40 @@ static bool na_has_nested_index(VALUE idx) {
   return false;
 }
 
-// na_aref_main copies the elements that an index of two or more dimensions picks,
-// so a store to its result is lost. For such an index, this makes *idx flat and
-// returns a new array in the shape of the index, to store the value there first.
-VALUE na_aset_new_buffer(int nidx, VALUE* idx, VALUE type) {
-  VALUE index = idx[0], buffer;
+// NArray[] fills short rows with 0, and a store would then write to element 0.
+static void check_nested_index_shape(VALUE idx, int ndim, const size_t* shape) {
+  size_t len = 0, n;
+  double beg, step;
+  long i;
+  VALUE v;
+  narray_t* na;
+  bool ok = true;
+
+  for (i = 0; ok && i < RARRAY_LEN(idx); i++) {
+    v = RARRAY_AREF(idx, i);
+    n = 1;
+    if (RB_TYPE_P(v, T_ARRAY)) {
+      ok = ndim > 1;
+      if (ok) check_nested_index_shape(v, ndim - 1, shape + 1);
+    } else if (IsNArray(v)) {
+      GetNArray(v, na);
+      ok = na->ndim == ndim - 1 && MEMCMP(na->shape, shape + 1, size_t, na->ndim) == 0;
+    } else {
+      ok = ndim == 1;
+      if (rb_obj_is_kind_of(v, rb_cRange) || rb_obj_is_kind_of(v, rb_cArithSeq)) {
+        nary_step_sequence(v, &n, &beg, &step);
+      }
+    }
+    len += n;
+  }
+  if (!ok || len != shape[0]) {
+    rb_raise(nary_eShapeError, "rows of index array have different shapes");
+  }
+}
+
+// Returns the index as an NArray if it is one index of two or more dimensions.
+static VALUE na_multidim_index(int nidx, VALUE* idx) {
+  VALUE index = idx[0];
   narray_t* na;
 
   if (nidx != 1) {
@@ -836,9 +865,27 @@ VALUE na_aset_new_buffer(int nidx, VALUE* idx, VALUE type) {
   if (na->ndim < 2) {
     return Qnil;
   }
-  buffer = nary_new(type, na->ndim, na->shape);
-  idx[0] = na_flatten(index);
-  return buffer;
+  if (index != idx[0]) {
+    check_nested_index_shape(idx[0], na->ndim, na->shape);
+  }
+  return index;
+}
+
+// Returns the view to store to. For an index of two or more dimensions, na_aref_main
+// returns a copy, so this returns the view of the flat index instead, and sets buffer
+// to a new array in the shape of the index. The value has to go through the buffer.
+VALUE na_aset_view(int nidx, VALUE* idx, VALUE self, int nd, VALUE type, VALUE* buffer) {
+  VALUE index = na_multidim_index(nidx, idx);
+  narray_t* na;
+
+  *buffer = Qnil;
+  if (NIL_P(index)) {
+    return na_aref_main(nidx, idx, self, 0, nd);
+  }
+  GetNArray(index, na);
+  *buffer = nary_new(type, na->ndim, na->shape);
+  index = na_flatten(index);
+  return na_aref_main(1, &index, self, 0, nd);
 }
 
 static int check_index_count(int argc, int na_ndim, int count_new, int count_rest) {
