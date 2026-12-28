@@ -4,17 +4,17 @@ module Numo
   class DFloat
     # Interpret the IEEE 754 encodings directly so each NaN keeps its payload.
     {
-      POSITIVE_INFINITY:   0x7ff0000000000000,
-      NEGATIVE_INFINITY:   0xfff0000000000000,
-      NAN:                 0x7ff8000000000000,
-      NOT_AVAILABLE:       0x7ff8000000000001,
-      NOT_APPLICABLE:      0x7ff8000000000002,
-      NOT_INITIALIZED:     0x7ff8000000000003,
-      NOT_REPORTED:        0x7ff8000000000004,
+      POSITIVE_INFINITY: 0x7ff0000000000000,
+      NEGATIVE_INFINITY: 0xfff0000000000000,
+      NAN: 0x7ff8000000000000,
+      NOT_AVAILABLE: 0x7ff8000000000001,
+      NOT_APPLICABLE: 0x7ff8000000000002,
+      NOT_INITIALIZED: 0x7ff8000000000003,
+      NOT_REPORTED: 0x7ff8000000000004,
       INVALID_MEASUREMENT: 0x7ff8000000000005,
-      WITHHELD:            0x7ff8000000000006,
+      WITHHELD: 0x7ff8000000000006
     }.each do |name, bits|
-      const_set(name, [bits].pack("Q>").unpack("G").first)
+      const_set(name, [bits].pack('Q>').unpack1('G'))
     end
   end
 
@@ -40,8 +40,8 @@ module Numo
       self.class.ones(*shape)
     end
 
-    alias_method :zeros_like, :new_zeros
-    alias_method :ones_like, :new_ones
+    alias zeros_like new_zeros
+    alias ones_like new_ones
 
     def self.zeros_like(array)
       cast(array).zeros_like
@@ -69,13 +69,11 @@ module Numo
     # Build Cartesian coordinate grids with y along rows and x along columns.
     # A single vector is used for both x and y.
     def self.meshgrid(*vectors)
-      unless (1..3).include?(vectors.length)
-        raise ArgumentError, "meshgrid expects one, two, or three coordinate vectors"
-      end
+      raise ArgumentError, 'meshgrid expects one, two, or three coordinate vectors' unless (1..3).cover?(vectors.length)
 
       axes = vectors.map do |vector|
         array = cast(vector)
-        raise ShapeError, "meshgrid coordinates must be vectors" if array.ndim > 1
+        raise ShapeError, 'meshgrid coordinates must be vectors' if array.ndim > 1
 
         array.ndim.zero? ? array.expand_dims(0) : array
       end
@@ -86,7 +84,7 @@ module Numo
 
       axes.each_with_index.map do |vector, i|
         grid = vector.class.new(*dimensions)
-        next grid if grid.size.zero?
+        next grid if grid.empty?
 
         expanded = Array.new(axes.length, 1)
         expanded[ranks[i]] = vector.size
@@ -101,15 +99,15 @@ module Numo
       edges = if bins.is_a?(Integer)
                 histogram_edges(values, bins, range)
               else
-                raise ArgumentError, "range requires a bin count" unless range.nil?
+                raise ArgumentError, 'range requires a bin count' unless range.nil?
 
                 specified = DFloat.cast(bins)
-                raise ShapeError, "bin edges must be a vector" unless specified.ndim == 1
+                raise ShapeError, 'bin edges must be a vector' unless specified.ndim == 1
 
                 specified.to_a
               end
       unless edges.length >= 2 && edges.each_cons(2).all? { |a, b| a < b }
-        raise ArgumentError, "histogram edges must be strictly increasing"
+        raise ArgumentError, 'histogram edges must be strictly increasing'
       end
 
       counts = Array.new(edges.length - 1, 0)
@@ -121,7 +119,7 @@ module Numo
       end
       [Int64.cast(counts), DFloat.cast(edges)]
     end
-    alias_method :histcounts, :histcount
+    alias histcounts histcount
 
     # Flip each row in the left/right direction.
     # Same as `a[true, (-1..0).step(-1), ...]`.
@@ -1506,19 +1504,21 @@ module Numo
     private
 
     def histogram_edges(values, bins, limits)
-      raise ArgumentError, "bin count must be positive" if bins <= 0
+      raise ArgumentError, 'bin count must be positive' if bins <= 0
 
       if limits.nil?
         lower, upper = values.select(&:finite?).minmax
-        lower, upper = 0.0, 1.0 if lower.nil?
+        if lower.nil?
+          lower = 0.0
+          upper = 1.0
+        end
       else
         limits = [limits.begin, limits.end] if limits.is_a?(Range)
-        unless limits.is_a?(Array) && limits.length == 2
-          raise ArgumentError, "range must provide two numeric limits"
-        end
+        raise ArgumentError, 'range must provide two numeric limits' unless limits.is_a?(Array) && limits.length == 2
+
         lower, upper = limits.map { |limit| Float(limit) }
         unless lower.finite? && upper.finite? && lower <= upper
-          raise ArgumentError, "range must have finite limits in ascending order"
+          raise ArgumentError, 'range must have finite limits in ascending order'
         end
       end
       if lower == upper
@@ -1529,10 +1529,10 @@ module Numo
       step = (upper - lower) / bins
       edges = Array.new(bins) do |i|
         if step.finite?
-          lower + step * i
+          lower + (step * i)
         else
           weight = i.to_f / bins
-          (1 - weight) * lower + weight * upper
+          ((1 - weight) * lower) + (weight * upper)
         end
       end
       edges << upper

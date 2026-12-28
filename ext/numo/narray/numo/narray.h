@@ -87,7 +87,7 @@ typedef uint64_t u_int64_t;
 #define PRIu64 "llu"
 #endif
 #else
-#error ---->> numo/narray requires 8-byte integer. <<----
+#error---->> numo/narray requires 8-byte integer. <<----
 #endif
 
 #if SIZEOF_LONG == 4
@@ -118,7 +118,7 @@ typedef uint64_t u_int64_t;
 #define PRIu32 "u"
 #endif
 #else
-#error ---->> numo/narray requires 4-byte integer. <<----
+#error---->> numo/narray requires 4-byte integer. <<----
 #endif
 
 #if !defined(HAVE_TYPE_BOOL) && !defined(__cplusplus)

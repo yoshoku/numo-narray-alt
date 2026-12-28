@@ -99,10 +99,8 @@ void na_byteswap_buffer(VALUE dtype, char* bytes, size_t count, size_t stride) {
   }
   size_t width = na_dtype_elmsz(dtype);
   size_t components = 1;
-  if (
-    RTEST(rb_class_inherited_p(dtype, numo_cSComplex)) ||
-    RTEST(rb_class_inherited_p(dtype, numo_cDComplex))
-  ) {
+  if (RTEST(rb_class_inherited_p(dtype, numo_cSComplex)) ||
+      RTEST(rb_class_inherited_p(dtype, numo_cDComplex))) {
     width /= 2;
     components = 2;
   }

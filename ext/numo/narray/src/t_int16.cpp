@@ -229,8 +229,8 @@ static narray_type_info_t int16_info = {
 };
 
 static const rb_data_type_t int16_data_type = numo::data_type(
-  "Numo::Int16", nullptr, int16_free, int16_memsize,
-  &na_data_type, &int16_info, RUBY_TYPED_FROZEN_SHAREABLE
+  "Numo::Int16", nullptr, int16_free, int16_memsize, &na_data_type, &int16_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
 );
 
 static VALUE int16_s_alloc_func(VALUE klass) {

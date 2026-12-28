@@ -259,8 +259,8 @@ static narray_type_info_t dcomplex_info = {
 };
 
 static const rb_data_type_t dcomplex_data_type = numo::data_type(
-  "Numo::DComplex", nullptr, dcomplex_free, dcomplex_memsize,
-  &na_data_type, &dcomplex_info, RUBY_TYPED_FROZEN_SHAREABLE
+  "Numo::DComplex", nullptr, dcomplex_free, dcomplex_memsize, &na_data_type, &dcomplex_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
 );
 
 static VALUE dcomplex_s_alloc_func(VALUE klass) {

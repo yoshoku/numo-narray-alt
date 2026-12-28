@@ -60,9 +60,8 @@ static VALUE na_object_type(int type, VALUE v) {
     return type;
   case T_BIGNUM:
     if (type < NA_INT64) {
-      if (
-        RTEST(rb_funcall(v, id_le, 1, int32_max)) && RTEST(rb_funcall(v, id_ge, 1, int32_min))
-      ) {
+      if (RTEST(rb_funcall(v, id_le, 1, int32_max)) &&
+          RTEST(rb_funcall(v, id_ge, 1, int32_min))) {
         if (type < NA_INT32) return NA_INT32;
       } else {
         return NA_INT64;

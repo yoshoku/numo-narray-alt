@@ -229,8 +229,8 @@ static narray_type_info_t uint64_info = {
 };
 
 static const rb_data_type_t uint64_data_type = numo::data_type(
-  "Numo::UInt64", nullptr, uint64_free, uint64_memsize,
-  &na_data_type, &uint64_info, RUBY_TYPED_FROZEN_SHAREABLE
+  "Numo::UInt64", nullptr, uint64_free, uint64_memsize, &na_data_type, &uint64_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
 );
 
 static VALUE uint64_s_alloc_func(VALUE klass) {

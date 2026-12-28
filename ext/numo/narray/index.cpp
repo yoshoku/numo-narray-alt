@@ -823,10 +823,8 @@ void nary_store_slice(int argc, VALUE* argv, VALUE self, int nd, VALUE value) {
   rb_check_frozen(self);
   if (argc == 1) {
     VALUE index = argv[0];
-    if (
-      RB_TYPE_P(index, T_ARRAY) && RARRAY_LEN(index) > 0 &&
-      RB_TYPE_P(RARRAY_AREF(index, 0), T_ARRAY)
-    ) {
+    if (RB_TYPE_P(index, T_ARRAY) && RARRAY_LEN(index) > 0 &&
+        RB_TYPE_P(RARRAY_AREF(index, 0), T_ARRAY)) {
       index = rb_apply(numo_cNArray, id_bracket, index);
     }
     if (NA_IsNArray(index) && !RTEST(rb_obj_is_kind_of(index, numo_cBit))) {

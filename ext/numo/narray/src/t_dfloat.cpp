@@ -366,8 +366,8 @@ static narray_type_info_t dfloat_info = {
 };
 
 static const rb_data_type_t dfloat_data_type = numo::data_type(
-  "Numo::DFloat", nullptr, dfloat_free, dfloat_memsize,
-  &numo::locked_buffer_type, &dfloat_info, RUBY_TYPED_FROZEN_SHAREABLE
+  "Numo::DFloat", nullptr, dfloat_free, dfloat_memsize, &numo::locked_buffer_type, &dfloat_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
 );
 
 static VALUE dfloat_s_alloc_func(VALUE klass) {

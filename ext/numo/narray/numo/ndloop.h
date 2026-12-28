@@ -58,9 +58,7 @@ typedef struct NA_LOOP {
 
 #define NDF_TEST(nf, fl) ((nf)->flag & (fl))
 #define NDF_SET(nf, fl)                                                                        \
-  {                                                                                            \
-    (nf)->flag |= (fl);                                                                        \
-  }
+  { (nf)->flag |= (fl); }
 
 #define NDF_ARG_READ_ONLY 1
 #define NDF_ARG_WRITE_ONLY 2

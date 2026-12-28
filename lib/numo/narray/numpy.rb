@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Numo
   class NArray
     # Return the elements in logical index order as a contiguous vector.
@@ -34,9 +36,9 @@ module Numo
       return self if positions.empty?
 
       source = self.class.cast(values)
-      return self if source.size.zero?
+      return self if source.empty?
 
-      raise RuntimeError, "cannot write to frozen NArray" if frozen?
+      raise 'cannot write to frozen NArray' if frozen?
 
       repeated = source.take(positions.each_index.map { |i| i % source.size })
       allocate
@@ -47,7 +49,7 @@ module Numo
     # Select entries or slices at the true positions of a vector mask.
     def compress(condition, axis: nil)
       mask = Bit.cast(condition)
-      raise ArgumentError, "condition must be one-dimensional" unless mask.ndim == 1
+      raise ArgumentError, 'condition must be one-dimensional' unless mask.ndim == 1
 
       take(mask.where, axis: axis)
     end
@@ -55,14 +57,12 @@ module Numo
     # Shift entries circularly. Without an axis, shift in flat index order.
     def roll(shift, axis: nil)
       shifts = Array(shift)
-      unless shifts.all? { |amount| amount.is_a?(Integer) }
-        raise ArgumentError, "shifts must be integers"
-      end
+      raise ArgumentError, 'shifts must be integers' unless shifts.all?(Integer)
 
       if axis.nil?
         return dup if ndim.zero? || size.zero?
 
-        amount = shifts.reduce(0, :+) % size
+        amount = shifts.sum % size
         indices = Array.new(size) { |i| (i - amount) % size }
         result = take(indices)
         return ndim == 1 ? result : result.reshape(*shape)
@@ -70,7 +70,7 @@ module Numo
 
       axes = Array(axis).map { |dim| check_axis(dim) }
       if axes.length != shifts.length && axes.length != 1 && shifts.length != 1
-        raise ArgumentError, "shifts and axes must have matching lengths or length one"
+        raise ArgumentError, 'shifts and axes must have matching lengths or length one'
       end
       return dup if size.zero? || axes.empty? || shifts.empty?
 
@@ -92,9 +92,7 @@ module Numo
 
     # Pick from broadcast choices using this array of integer indices.
     def choose(choices, mode: :raise)
-      unless choices.is_a?(Array) && !choices.empty?
-        raise ArgumentError, "choices must be a nonempty array"
-      end
+      raise ArgumentError, 'choices must be a nonempty array' unless choices.is_a?(Array) && !choices.empty?
 
       dimensions, positions = normalized_indices(self, choices.length, mode)
       if positions.empty?
@@ -112,7 +110,7 @@ module Numo
     def self.select(conditions, choices, default: 0)
       unless conditions.is_a?(Array) && choices.is_a?(Array) &&
              !conditions.empty? && conditions.length == choices.length
-        raise ArgumentError, "provide a matching nonempty array of conditions and choices"
+        raise ArgumentError, 'provide a matching nonempty array of conditions and choices'
       end
 
       masks = conditions.map do |condition|
@@ -132,7 +130,7 @@ module Numo
       end
 
       output = dtype.new(*dimensions)
-      return output if output.size.zero?
+      return output if output.empty?
 
       output.store(fallback)
       masks.zip(values).reverse_each do |mask, value|
@@ -151,23 +149,24 @@ module Numo
 
     # Find the left or right insertion point in an ascending vector.
     def searchsorted(values, side: :left, sorter: nil)
-      raise DimensionError, "searchsorted requires a one-dimensional array" unless ndim == 1
-      raise ArgumentError, "side must be :left or :right" unless [:left, :right].include?(side)
+      raise DimensionError, 'searchsorted requires a one-dimensional array' unless ndim == 1
+      raise ArgumentError, 'side must be :left or :right' unless %i[left right].include?(side)
 
       if sorter
         permutation = NArray.cast(sorter)
         order = permutation.to_a
         unless permutation.shape == [size] && order.uniq.size == size &&
                order.all? { |i| i.is_a?(Integer) && i >= 0 && i < size }
-          raise ArgumentError, "sorter must be a permutation of all indices"
+          raise ArgumentError, 'sorter must be a permutation of all indices'
         end
+
         ordered = order.empty? ? [] : self[order].to_a
       else
         ordered = to_a
       end
 
       queries = NArray.cast(values)
-      return Int64.new(*queries.shape) if queries.size.zero?
+      return Int64.new(*queries.shape) if queries.empty?
 
       positions = queries.flatten.to_a.map do |value|
         insertion_index(ordered, value, side == :right)
@@ -196,8 +195,8 @@ module Numo
       dim = source.send(:check_axis, axis.nil? ? 0 : axis)
       length = source.shape[dim]
       positions_shape, positions = normalized_indices(kth, length, :raise)
-      raise ArgumentError, "kth must be a scalar or vector" if positions_shape.length > 1
-      return source.dup if source.size.zero? || positions.empty?
+      raise ArgumentError, 'kth must be a scalar or vector' if positions_shape.length > 1
+      return source.dup if source.empty? || positions.empty?
 
       tail = source.ndim - 1
       ordered = dim == tail ? source : source.swapaxes(dim, tail)
@@ -288,11 +287,9 @@ module Numo
     def pad(width, mode: :constant, constant_values: 0)
       widths = padding_pairs(width)
       unless widths.flatten.all? { |length| length.is_a?(Integer) && length >= 0 }
-        raise ArgumentError, "padding widths must be nonnegative integers"
+        raise ArgumentError, 'padding widths must be nonnegative integers'
       end
-      unless [:constant, :edge, :wrap, :reflect, :symmetric].include?(mode)
-        raise ArgumentError, "unknown padding mode #{mode.inspect}"
-      end
+      raise ArgumentError, "unknown padding mode #{mode.inspect}" unless %i[constant edge wrap reflect symmetric].include?(mode)
 
       lengths = shape
       padded_shape = lengths.each_with_index.map do |length, axis|
@@ -301,32 +298,7 @@ module Numo
       end
       return dup if padded_shape == lengths
 
-      if mode == :constant
-        output = self.class.new(*padded_shape)
-        constants = padding_pairs(constant_values)
-        return output if output.size.zero?
-
-        output.allocate
-        if size > 0
-          inner = lengths.each_with_index.map do |length, axis|
-            first = widths[axis][0]
-            first...first + length
-          end
-          output[*inner] = self
-        end
-        widths.each_with_index do |(before, after), axis|
-          refs = Array.new(ndim, true)
-          if before > 0
-            refs[axis] = 0...before
-            output[*refs] = constants[axis][0]
-          end
-          if after > 0
-            refs[axis] = before + lengths[axis]...padded_shape[axis]
-            output[*refs] = constants[axis][1]
-          end
-        end
-        return output
-      end
+      return pad_constant(widths, lengths, padded_shape, constant_values) if mode == :constant
 
       output = self
       widths.each_with_index do |(before, after), axis|
@@ -335,26 +307,7 @@ module Numo
         length = lengths[axis]
         raise ShapeError, "cannot extend an empty axis in #{mode} mode" if length.zero?
 
-        indices = (-before...length + after).map do |i|
-          case mode
-          when :edge
-            [[i, 0].max, length - 1].min
-          when :wrap
-            i % length
-          when :reflect
-            if length == 1
-              0
-            else
-              period = 2 * (length - 1)
-              folded = i % period
-              folded < length ? folded : period - folded
-            end
-          when :symmetric
-            period = 2 * length
-            folded = i % period
-            folded < length ? folded : period - folded - 1
-          end
-        end
+        indices = padding_indices(before, length, after, mode)
         output = output.take(indices, axis: axis)
       end
       output
@@ -362,32 +315,7 @@ module Numo
 
     # Interpolate the readings at this array's coordinates.
     def interp(points, readings, left: nil, right: nil, period: nil)
-      points = DFloat.cast(points)
-      data = NArray.cast(readings)
-      if points.ndim != 1 || data.ndim != 1 || points.size.zero? || points.size != data.size
-        raise ShapeError, "points and readings must be equally sized nonempty vectors"
-      end
-
-      dtype = [SComplex, DComplex].include?(data.class) ? DComplex : DFloat
-      xp = points.to_a
-      fp = dtype.cast(data).to_a
-      raise ArgumentError, "sample points must be finite" unless xp.all?(&:finite?)
-
-      if period.nil?
-        unless xp.each_cons(2).all? { |a, b| a < b }
-          raise ArgumentError, "sample points must be strictly increasing"
-        end
-      else
-        period = Float(period).abs
-        raise ArgumentError, "period must be finite and nonzero" if !period.finite? || period.zero?
-
-        order = xp.each_index.sort_by { |i| [xp[i] % period, i] }
-        xp = order.map { |i| xp[i] % period }
-        fp = order.map { |i| fp[i] }
-        xp = [xp.last - period, *xp, xp.first + period]
-        fp = [fp.last, *fp, fp.first]
-      end
-
+      dtype, xp, fp, period = interpolation_samples(points, readings, period)
       return dtype.new(*shape) if size.zero?
 
       queries = DFloat.cast(self).flatten.to_a
@@ -406,7 +334,7 @@ module Numo
           next fp[i] if coordinate == xp[i]
 
           weight = (coordinate - xp[i]) / (xp[i + 1] - xp[i])
-          (1 - weight) * fp[i] + weight * fp[i + 1]
+          ((1 - weight) * fp[i]) + (weight * fp[i + 1])
         end
       end
 
@@ -416,8 +344,8 @@ module Numo
       ndim == 1 ? result : result.reshape(*shape)
     end
 
-    def self.interp(x, points, readings, left: nil, right: nil, period: nil)
-      cast(x).interp(points, readings, left: left, right: right, period: period)
+    def self.interp(x, points, readings, **)
+      cast(x).interp(points, readings, **)
     end
 
     private
@@ -430,7 +358,7 @@ module Numo
           if present == 1
             dims[i] = length
           elsif length != 1 && length != present
-            raise ShapeError, "array shapes cannot be broadcast together"
+            raise ShapeError, 'array shapes cannot be broadcast together'
           end
         end
       end
@@ -455,7 +383,8 @@ module Numo
 
     def numpy_order(left, right)
       if left.is_a?(Complex) || right.is_a?(Complex)
-        left, right = Complex(left), Complex(right)
+        left = Complex(left)
+        right = Complex(right)
         left_rank = (numpy_nan?(left.real) ? 2 : 0) + (numpy_nan?(left.imag) ? 1 : 0)
         right_rank = (numpy_nan?(right.real) ? 2 : 0) + (numpy_nan?(right.imag) ? 1 : 0)
         return left_rank <=> right_rank unless left_rank == right_rank
@@ -470,7 +399,7 @@ module Numo
         return -1
       end
 
-      (left <=> right) || raise(ArgumentError, "values cannot be ordered")
+      (left <=> right) || raise(ArgumentError, 'values cannot be ordered')
     end
 
     def numpy_nan?(value)
@@ -481,35 +410,10 @@ module Numo
       end
     end
 
-    def partition_entries!(values, positions)
+    def partition_entries!(values, positions, &compare)
       start = 0
       positions.each do |position|
-        left, right = start, values.length - 1
-        while left < right
-          pivot = values[(left + right) / 2]
-          lower = i = left
-          upper = right
-          while i <= upper
-            order = yield(values[i], pivot)
-            if order < 0
-              values[i], values[lower] = values[lower], values[i]
-              i += 1
-              lower += 1
-            elsif order > 0
-              values[i], values[upper] = values[upper], values[i]
-              upper -= 1
-            else
-              i += 1
-            end
-          end
-          if position < lower
-            right = lower - 1
-          elsif position > upper
-            left = upper + 1
-          else
-            break
-          end
-        end
+        partition_at!(values, start, position, &compare)
         start = position + 1
       end
     end
@@ -530,14 +434,119 @@ module Numo
       dimensions.length == 1 ? result : result.reshape(*dimensions)
     end
 
+    def padding_indices(before, length, after, mode)
+      (-before...(length + after)).map do |i|
+        case mode
+        when :edge
+          i.clamp(0, length - 1)
+        when :wrap
+          i % length
+        when :reflect
+          if length == 1
+            0
+          else
+            period = 2 * (length - 1)
+            folded = i % period
+            folded < length ? folded : period - folded
+          end
+        when :symmetric
+          period = 2 * length
+          folded = i % period
+          folded < length ? folded : period - folded - 1
+        end
+      end
+    end
+
+    def pad_constant(widths, lengths, padded_shape, constant_values)
+      output = self.class.new(*padded_shape)
+      constants = padding_pairs(constant_values)
+      return output if output.empty?
+
+      output.allocate
+      if size > 0
+        inner = lengths.each_with_index.map do |length, axis|
+          first = widths[axis][0]
+          first...(first + length)
+        end
+        output[*inner] = self
+      end
+      widths.each_with_index do |(before, after), axis|
+        refs = Array.new(ndim, true)
+        if before > 0
+          refs[axis] = 0...before
+          output[*refs] = constants[axis][0]
+        end
+        if after > 0
+          refs[axis] = (before + lengths[axis])...padded_shape[axis]
+          output[*refs] = constants[axis][1]
+        end
+      end
+      output
+    end
+
+    def interpolation_samples(points, readings, period)
+      points = DFloat.cast(points)
+      data = NArray.cast(readings)
+      if points.ndim != 1 || data.ndim != 1 || points.empty? || points.size != data.size
+        raise ShapeError, 'points and readings must be equally sized nonempty vectors'
+      end
+
+      dtype = [SComplex, DComplex].include?(data.class) ? DComplex : DFloat
+      xp = points.to_a
+      fp = dtype.cast(data).to_a
+      raise ArgumentError, 'sample points must be finite' unless xp.all?(&:finite?)
+
+      if period.nil?
+        raise ArgumentError, 'sample points must be strictly increasing' unless xp.each_cons(2).all? { |a, b| a < b }
+      else
+        period = Float(period).abs
+        raise ArgumentError, 'period must be finite and nonzero' if !period.finite? || period.zero?
+
+        order = xp.each_index.sort_by { |i| [xp[i] % period, i] }
+        xp = order.map { |i| xp[i] % period }
+        fp = order.map { |i| fp[i] }
+        xp = [xp.last - period, *xp, xp.first + period]
+        fp = [fp.last, *fp, fp.first]
+      end
+
+      [dtype, xp, fp, period]
+    end
+
+    def partition_at!(values, left, position)
+      right = values.length - 1
+      while left < right
+        pivot = values[(left + right) / 2]
+        lower = i = left
+        upper = right
+        while i <= upper
+          order = yield(values[i], pivot)
+          if order < 0
+            values[i], values[lower] = values[lower], values[i]
+            i += 1
+            lower += 1
+          elsif order > 0
+            values[i], values[upper] = values[upper], values[i]
+            upper -= 1
+          else
+            i += 1
+          end
+        end
+        if position < lower
+          right = lower - 1
+        elsif position > upper
+          left = upper + 1
+        else
+          break
+        end
+      end
+    end
+
     def padding_pairs(spec)
       items = spec.is_a?(Array) ? spec : [spec]
-      if items.all? { |item| !item.is_a?(Array) }
-        items = [items]
-      end
+      items = [items] if items.all? { |item| !item.is_a?(Array) }
       items = Array.new(ndim, items.first) if items.length == 1
-      unless items.length == ndim && items.all? { |item| item.is_a?(Array) && [1, 2].include?(item.length) }
-        raise ArgumentError, "padding requires a scalar, a pair, or one pair per axis"
+      unless items.length == ndim && items.all? { |item| item.is_a?(Array) && item.length.between?(1, 2) }
+        raise ArgumentError, 'padding requires a scalar, a pair, or one pair per axis'
       end
 
       items.map { |item| [item.first, item.last] }
@@ -551,25 +560,22 @@ module Numo
     end
 
     def normalized_indices(indices, length, mode)
-      unless [:raise, :wrap, :clip].include?(mode)
-        raise ArgumentError, "mode must be :raise, :wrap, or :clip"
-      end
+      raise ArgumentError, 'mode must be :raise, :wrap, or :clip' unless %i[raise wrap clip].include?(mode)
 
       array = NArray.cast(indices)
-      positions = array.size.zero? ? [] : array.flatten.to_a
+      positions = array.empty? ? [] : array.flatten.to_a
       positions.map! do |index|
-        raise TypeError, "indices must be integers" unless index.is_a?(Integer)
-        raise IndexError, "cannot index an empty axis" if length.zero?
+        raise TypeError, 'indices must be integers' unless index.is_a?(Integer)
+        raise IndexError, 'cannot index an empty axis' if length.zero?
 
         case mode
         when :wrap
           index % length
         when :clip
-          [[index, 0].max, length - 1].min
+          index.clamp(0, length - 1)
         else
-          if index < -length || index >= length
-            raise IndexError, "index #{index} is out of bounds for length #{length}"
-          end
+          raise IndexError, "index #{index} is out of bounds for length #{length}" if index < -length || index >= length
+
           index < 0 ? index + length : index
         end
       end
@@ -578,8 +584,8 @@ module Numo
   end
 
   class Bit
-    alias_method :logical_and, :&
-    alias_method :logical_or, :|
-    alias_method :logical_not, :~
+    alias logical_and &
+    alias logical_or |
+    alias logical_not ~
   end
 end

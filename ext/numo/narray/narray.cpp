@@ -1002,10 +1002,8 @@ static VALUE na_free(VALUE self) {
     rb_check_frozen(self);
     na_wait_for_buffer_reader(self);
     rb_check_frozen(self);
-    if (
-      auto* buffer = numo::get_buffer(self);
-      buffer && buffer->active_writers().load(std::memory_order_acquire) > 0
-    ) {
+    if (auto* buffer = numo::get_buffer(self);
+        buffer && buffer->active_writers().load(std::memory_order_acquire) > 0) {
       rb_raise(rb_eRuntimeError, "cannot free an array buffer during a write operation");
     }
     // Not raised, since a loop left suspended in a Fiber that is never resumed,
@@ -1809,8 +1807,8 @@ static VALUE nary_marshal_load(VALUE self, VALUE a) {
       buffer && buffer->active_writers().load(std::memory_order_acquire) > 0) {
     rb_raise(rb_eRuntimeError, "cannot replace an array buffer during a write operation");
   }
-  const bool shrunk = (destination->base.flag[1] & NA_FL1_SHRUNK) ||
-                      source->base.size < destination->base.size;
+  const bool shrunk =
+    (destination->base.flag[1] & NA_FL1_SHRUNK) || source->base.size < destination->base.size;
   const bool destination_inline = destination->base.shape == &destination->base.size;
   const bool source_inline = source->base.shape == &source->base.size;
   std::swap(destination->base, source->base);

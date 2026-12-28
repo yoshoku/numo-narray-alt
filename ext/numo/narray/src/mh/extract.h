@@ -11,7 +11,7 @@
     GetNArray(self, na);                                                                       \
     if (na->ndim == 0) {                                                                       \
       ptr = na_get_pointer_for_read(self) + na_get_offset(self);                               \
-      v = m_data_to_num(numo::load_scalar<tDType>(ptr));                                                                      \
+      v = m_data_to_num(numo::load_scalar<tDType>(ptr));                                       \
       na_release_lock(self);                                                                   \
       return v;                                                                                \
     }                                                                                          \

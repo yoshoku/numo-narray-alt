@@ -489,8 +489,8 @@ static narray_type_info_t bit_info = {
 };
 
 static const rb_data_type_t bit_data_type = numo::data_type(
-  "Numo::Bit", nullptr, bit_free, bit_memsize,
-  &na_data_type, &bit_info, RUBY_TYPED_FROZEN_SHAREABLE
+  "Numo::Bit", nullptr, bit_free, bit_memsize, &na_data_type, &bit_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
 );
 
 static VALUE bit_s_alloc_func(VALUE klass) {
@@ -519,7 +519,9 @@ static VALUE bit_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = static_cast<char*>(xmalloc(((na->size - 1) / 8 / sizeof(BIT_DIGIT) + 1) * sizeof(BIT_DIGIT)));
+      ptr = static_cast<char*>(
+        xmalloc(((na->size - 1) / 8 / sizeof(BIT_DIGIT) + 1) * sizeof(BIT_DIGIT))
+      );
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;
     }

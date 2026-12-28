@@ -34,10 +34,10 @@ Gem::Specification.new do |spec| # rubocop:disable Metrics/BlockLength
   spec.metadata['rubygems_mfa_required'] = 'true'
 
   spec.files = Dir.glob(%w[
-    Gemfile LICENSE README.md Rakefile numo-narray-alt.gemspec
-    lib/**/*.rb ext/numo/narray/**/*.{cpp,h,def,rb}
-    doc/*.rdoc examples/*.rb test/**/*.rb test/oracles/*.{json,py}
-  ])
+                          Gemfile LICENSE README.md Rakefile numo-narray-alt.gemspec
+                          lib/**/*.rb ext/numo/narray/**/*.{cpp,h,def,rb}
+                          doc/*.rdoc examples/*.rb test/**/*.rb test/oracles/*.{json,py}
+                        ])
   spec.files.delete('ext/numo/narray/numo/extconf.h')
   spec.executables   = spec.files.grep(%r{^bin/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']

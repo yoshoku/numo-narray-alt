@@ -40,9 +40,9 @@ typedef struct NA_LOOP_XARGS {
   na_loop_iter_t* iter;    // moved from na_loop_t
   na_buffer_copy_t* bufcp; // copy data to buffer
   numo::array_buffer* write_buffer;
-  int flag;                // NDL_READ NDL_WRITE
-  bool free_user_iter;     // alloc LARG(lp,j).iter=lp->xargs[j].iter
-  narray_data_t* lock;     // the data this argument holds, or NULL
+  int flag;            // NDL_READ NDL_WRITE
+  bool free_user_iter; // alloc LARG(lp,j).iter=lp->xargs[j].iter
+  narray_data_t* lock; // the data this argument holds, or NULL
 } na_loop_xargs_t;
 
 typedef struct NA_MD_LOOP {
@@ -125,8 +125,8 @@ static void ndloop_robject_buffer_free(void* ptr) {
 }
 
 static const rb_data_type_t ndloop_robject_buffer_type = numo::data_type(
-  "Numo::NArray/robject_buffer", ndloop_robject_buffer_mark, ndloop_robject_buffer_free, nullptr,
-  nullptr, nullptr, RUBY_TYPED_FREE_IMMEDIATELY
+  "Numo::NArray/robject_buffer", ndloop_robject_buffer_mark, ndloop_robject_buffer_free,
+  nullptr, nullptr, nullptr, RUBY_TYPED_FREE_IMMEDIATELY
 );
 
 static void print_ndfunc(ndfunc_t* nf) {
@@ -1053,7 +1053,7 @@ static char* ndloop_alloc_robject_buffer(na_md_loop_t* lp, size_t n) {
   }
   auto* head = static_cast<na_robject_buffer_t*>(RTYPEDDATA_DATA(lp->robject_bufs));
   auto* buf = new (xmalloc(sizeof(na_robject_buffer_t) + sizeof(VALUE) * n))
-    na_robject_buffer_t{head, n};
+    na_robject_buffer_t{ head, n };
   std::fill_n(buf->values(), n, Qnil);
   RTYPEDDATA_DATA(lp->robject_bufs) = buf;
   return reinterpret_cast<char*>(buf->values());
@@ -1461,18 +1461,14 @@ static bool ndloop_run_locked_unary(ndloop_unary_job& job, numo::array_buffer& b
 }
 
 static bool ndloop_run_unary(ndfunc_t* nf, na_md_loop_t* lp) {
-  if (
-    !NDF_TEST(nf, NDF_NOGVL) || lp->ndim != 0 || lp->user.ndim != 1 || lp->narg != 2 ||
-    lp->user.n[0] < 65536 || lp->writeback >= 0
-  ) {
+  if (!NDF_TEST(nf, NDF_NOGVL) || lp->ndim != 0 || lp->user.ndim != 1 || lp->narg != 2 ||
+      lp->user.n[0] < 65536 || lp->writeback >= 0) {
     return false;
   }
   const auto& input = LARG(lp, 0);
   const auto& output = LARG(lp, 1);
-  if (
-    input.value == output.value || RNARRAY_TYPE(output.value) != NARRAY_DATA_T ||
-    LBUFCP(lp, 0) || LBUFCP(lp, 1) || input.iter->idx || output.iter->idx
-  ) {
+  if (input.value == output.value || RNARRAY_TYPE(output.value) != NARRAY_DATA_T ||
+      LBUFCP(lp, 0) || LBUFCP(lp, 1) || input.iter->idx || output.iter->idx) {
     return false;
   }
   const VALUE backing =

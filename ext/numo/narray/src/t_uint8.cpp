@@ -229,8 +229,8 @@ static narray_type_info_t uint8_info = {
 };
 
 static const rb_data_type_t uint8_data_type = numo::data_type(
-  "Numo::UInt8", nullptr, uint8_free, uint8_memsize,
-  &na_data_type, &uint8_info, RUBY_TYPED_FROZEN_SHAREABLE
+  "Numo::UInt8", nullptr, uint8_free, uint8_memsize, &na_data_type, &uint8_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
 );
 
 static VALUE uint8_s_alloc_func(VALUE klass) {

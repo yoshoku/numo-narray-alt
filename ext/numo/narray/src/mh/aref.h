@@ -11,7 +11,7 @@
       return na_aref_main(argc, argv, self, 0, nd);                                            \
     }                                                                                          \
     char* ptr = na_get_pointer_for_read(self) + pos;                                           \
-    return m_data_to_num(numo::load_scalar<tDType>(ptr));                                                                     \
+    return m_data_to_num(numo::load_scalar<tDType>(ptr));                                      \
   }
 
 #endif /* NUMO_NARRAY_MH_AREF_H */

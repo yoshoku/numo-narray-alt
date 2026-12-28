@@ -379,11 +379,9 @@ static VALUE nstruct_add_type(VALUE type, int argc, VALUE* argv, VALUE nst) {
     ndim = na->ndim;
     shape = na->shape;
   }
-  if (
-    !RB_TYPE_P(type, T_CLASS) || !RTEST(rb_class_inherited_p(type, cNArray)) ||
-    type == cNArray || type == cT || RTEST(rb_class_inherited_p(type, numo_cRObject)) ||
-    RTEST(rb_class_inherited_p(type, numo_cBit))
-  ) {
+  if (!RB_TYPE_P(type, T_CLASS) || !RTEST(rb_class_inherited_p(type, cNArray)) ||
+      type == cNArray || type == cT || RTEST(rb_class_inherited_p(type, numo_cRObject)) ||
+      RTEST(rb_class_inherited_p(type, numo_cBit))) {
     rb_raise(rb_eTypeError, "Struct fields require a fixed-width byte-addressable dtype");
   }
   size_t field_size = na_dtype_elmsz(type);

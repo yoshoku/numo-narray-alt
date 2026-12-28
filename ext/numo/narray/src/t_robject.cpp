@@ -268,8 +268,8 @@ static void robject_gc_mark(void* ptr) {
 }
 
 static const rb_data_type_t robject_data_type = numo::data_type(
-  "Numo::RObject", robject_gc_mark, robject_free, robject_memsize,
-  &na_data_type, &robject_info, 0
+  "Numo::RObject", robject_gc_mark, robject_free, robject_memsize, &na_data_type, &robject_info,
+  0
 );
 
 static VALUE robject_s_alloc_func(VALUE klass) {

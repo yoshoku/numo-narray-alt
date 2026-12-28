@@ -2483,7 +2483,7 @@ class NArrayTest < NArrayTestBase
 
     bits = Numo::Bit.new(64).fill(0)
     assert_equal(4, bits[8...40].store_binary("\xFF".b * 4))
-    assert_equal([0] * 8 + [1] * 32 + [0] * 24, bits.to_a)
+    assert_equal(([0] * 8) + ([1] * 32) + ([0] * 24), bits.to_a)
   end
 
   def test_store_binary_to_binary
