@@ -2456,6 +2456,19 @@ class NArrayTest < NArrayTestBase
     result = b[0, true].inplace + b.inplace
 
     assert_equal([[[2, 4], [4, 6]]] * 2, [result.to_a, b.to_a])
+
+    c = Numo::Int32[[1, 2], [3, 4]]
+    result = c[0..0, true].inplace + c.inplace
+
+    assert_equal([[[2, 4], [4, 6]]] * 2, [result.to_a, c.to_a])
+  end
+
+  def test_inplace_writes_the_result_to_the_operand_of_its_type
+    a = Class.new(Numo::Int32).new(4).fill(0)
+    b = Numo::Int32[1, 2, 3, 4, 5]
+    result = a.inplace.clip(b[0..-2], b[1..].inplace)
+
+    assert_equal([[1, 2, 3, 4], [1, 1, 2, 3, 4], [0, 0, 0, 0]], [result.to_a, b.to_a, a.to_a])
   end
 
   def test_inplace_division_by_an_element_of_the_array_itself
