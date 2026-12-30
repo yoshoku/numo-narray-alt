@@ -1028,6 +1028,123 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_aset_with_an_index_array_of_two_dimensions
+    index = Numo::Int32[[0, 1], [3, 4]]
+    (TYPES + [Numo::RObject, Numo::Bit]).each do |dtype|
+      [index, index.to_a, [index[0, true], index[1, true]]].each do |idx|
+        a = dtype.zeros(6)
+        a[idx] = 1
+
+        assert_equal([1, 1, 0, 1, 1, 0], a.to_a)
+
+        a[idx] = [[1, 0], [0, 1]]
+
+        assert_equal([1, 0, 0, 0, 1, 0], a.to_a)
+      end
+    end
+  end
+
+  def test_aset_with_an_index_array_of_three_dimensions
+    index = Numo::Int32.new(2, 2, 2).seq
+    [index, index.to_a].each do |idx|
+      a = Numo::Int32.zeros(9)
+      a[idx] = Numo::Int32[[1], [2]]
+
+      assert_equal([1, 1, 2, 2, 1, 1, 2, 2, 0], a.to_a)
+    end
+  end
+
+  def test_aset_with_an_index_array_that_repeats_a_position_keeps_the_last_value
+    a = Numo::Int32.zeros(3)
+    a[Numo::Int32[[0, 0], [1, 1]]] = [[1, 2], [3, 4]]
+
+    assert_equal([2, 4, 0], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_repeats_the_value_in_the_shape_of_the_index
+    index = Numo::Int32[[0, 1], [3, 4]]
+    a = Numo::Int32.zeros(2, 3)
+    a[index] = Numo::Int32[7, 8]
+
+    assert_equal([[7, 8, 0], [7, 8, 0]], a.to_a)
+
+    a[index] = Numo::Int32[[5], [6]]
+
+    assert_equal([[5, 5, 0], [6, 6, 0]], a.to_a)
+    assert_raises(Numo::NArray::ShapeError) { a[index] = Numo::Int32[1, 2, 3] }
+  end
+
+  def test_aset_with_an_index_array_of_rows_in_different_shapes
+    [
+      [[1, 2], [3]], [[], [1, 2]], [[1, 2], 3], [[1, 2], [3, []]], [[1..2], [3]], [[(1..3).step(2)], [3]],
+      [[1, 2], Numo::Int32[3]], [Numo::Int32[[1, 2]], Numo::Int32[[3]]],
+      [[[0, 1], [2, 3]], [[1, 2]]], [[[0, 1], [2, 3]], [[1, 2], [3]]]
+    ].each do |index|
+      a = Numo::Int32[10, 11, 12, 13]
+
+      assert_raises(Numo::NArray::ShapeError, index.inspect) { a[index] = 7 }
+      assert_equal([10, 11, 12, 13], a.to_a, index.inspect)
+    end
+
+    a = Numo::Int32[10, 11, 12, 13]
+    error = assert_raises(Numo::NArray::ShapeError) { a[[[1, 2], [3]]] = 7 }
+
+    assert_equal('rows of index array have different lengths (1 and 2)', error.message)
+
+    error = assert_raises(Numo::NArray::ShapeError) { a[[[1, 2], 3]] = 7 }
+
+    assert_equal('elements of index array have different numbers of dimensions', error.message)
+
+    a[[[1..2], [(1..3).step(2)], Numo::Int32[3, 1]]] = 7
+
+    assert_equal([10, 7, 7, 7], a.to_a)
+  end
+
+  def test_aset_of_an_empty_array_with_an_index_array_of_two_dimensions
+    [Numo::Int32, Numo::DFloat, Numo::RObject, Numo::Bit].each do |dtype|
+      a = dtype[1, 1, 1, 1]
+      # With any index, an empty value stores nothing if its shape broadcasts.
+      a[[0]] = dtype.new(0)
+      a[Numo::Int32[[0], [3]]] = dtype.new(0)
+      a[Numo::Int32[[0, 1], [2, 3]]] = dtype.new(0, 1, 1)
+
+      assert_equal([1, 1, 1, 1], a.to_a, dtype)
+      assert_raises(Numo::NArray::ShapeError) { a[Numo::Int32[[0, 1], [2, 3]]] = dtype.new(0) }
+    end
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_for_one_axis
+    a = Numo::Int32.zeros(3, 3)
+
+    assert_raises(IndexError) { a[Numo::Int32[[0, 1], [1, 2]], 0] = 9 }
+    assert_equal([0] * 9, a.flatten.to_a)
+  end
+
+  def test_aset_with_a_mask_of_two_dimensions
+    a = Numo::Int32[[1, 2], [3, 4]]
+    a[Numo::Bit[[1, 0], [0, 1]]] = 7
+
+    assert_equal([[7, 2], [3, 7]], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_on_a_view
+    a = Numo::Int32.zeros(2, 4)
+    a[true, [3, 1]][Numo::Int32[[0], [-1]]] = [[1], [2]]
+
+    assert_equal([[0, 0, 0, 1], [0, 2, 0, 0]], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_that_fails_writes_nothing
+    a = Numo::Int32.zeros(4)
+
+    assert_raises(IndexError) { a[Numo::Int32[[0, 1], [2, 4]]] = 1 }
+    assert_equal([0, 0, 0, 0], a.to_a)
+
+    a[Numo::Int32.new(0, 2)] = 1
+
+    assert_equal([0, 0, 0, 0], a.to_a)
+  end
+
   def test_index_array_on_a_zero_dimensional_array
     [Numo::DFloat, Numo::Int32, Numo::RObject, Numo::Bit].each do |dtype|
       [dtype.cast(1), dtype[0, 0, 1][2, false]].each do |a|
