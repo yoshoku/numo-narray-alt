@@ -2562,7 +2562,8 @@ class NArrayTest < NArrayTestBase
     end
   end
 
-  def test_reshape_bang_that_raises_leaves_a_view_as_it_was
+  def test_reshape_bang_that_raises_keeps_the_shape_of_a_view
+    # This view has no data, so reshape! cannot get the size of its elements.
     member = Numo::Struct.new { int8 :byte }::DEFINITIONS[0][1]
     assert_raises(TypeError) { member.reshape!(1, 1, 1) }
     assert_empty(member.shape)
@@ -2570,8 +2571,9 @@ class NArrayTest < NArrayTestBase
 
   def test_changing_the_shape_of_a_robject_keeps_its_elements_through_the_gc
     rows = -> { Array.new(4) { |i| "element #{i}" * 5 }.each_slice(2).to_a }
+    # tril!(1) and triu!(-1) have no element to clear in a 2x2 array.
     changes = [[:reshape!, 4, 1], [:initialize, 2, 2], [:tril!, 1], [:triu!, -1]]
-    arrays = changes.map { Numo::RObject.new(2, 2).store(rows.call) }
+    arrays = Array.new(changes.size) { Numo::RObject.new(2, 2).store(rows.call) }
     begin
       GC.stress = true
       arrays.zip(changes) { |a, change| a.send(*change) }
