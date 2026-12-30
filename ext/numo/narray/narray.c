@@ -286,22 +286,23 @@ static void na_check_ndim(int ndim) {
 }
 
 void na_alloc_shape(narray_t* na, int ndim) {
+  size_t* shape = &(na->size);
+  size_t* old_shape;
+
   na_check_ndim(ndim);
 
+  // This can run the GC, which marks as many elements of an RObject as its size
+  // says, so the array has to keep its size until then.
+  if (ndim > 1) {
+    shape = ALLOC_N(size_t, ndim);
+  }
+  old_shape = na->shape;
+  na->shape = shape;
+  if (old_shape != NULL && old_shape != &(na->size)) {
+    xfree(old_shape);
+  }
   na->ndim = ndim;
   na->size = 0;
-  if (na->shape != NULL && na->shape != &(na->size)) {
-    xfree(na->shape);
-    na->shape = NULL;
-  }
-  switch (ndim) {
-  case 0:
-  case 1:
-    na->shape = &(na->size);
-    break;
-  default:
-    na->shape = ALLOC_N(size_t, ndim);
-  }
 }
 
 void na_setup_shape(narray_t* na, int ndim, size_t* shape) {
