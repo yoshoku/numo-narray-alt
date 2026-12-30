@@ -74,6 +74,7 @@ void na_release_lock(VALUE); // currently do nothing
 // elements. The hold is on the array that owns the data, kept as its struct,
 // since the GC can move the VALUE.
 narray_data_t* na_data_holder(VALUE);
+int na_view_fits_base(VALUE);
 void na_lock(narray_data_t*);
 void na_unlock(narray_data_t*);
 int na_locked_p(VALUE);

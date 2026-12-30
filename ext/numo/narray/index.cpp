@@ -736,6 +736,8 @@ static VALUE na_aref_md_protected(VALUE data_value) {
     na_get_pointer_for_write(store); // allocate memory
     if (data->value != Qundef) {
       na_store(store, data->value);
+      // Empty inputs must still pass the broadcast check above, but write nothing.
+      if (NA_IsNArray(data->value) && RNARRAY_SIZE(data->value) == 0) return data->value;
       na_store(view, na_flatten_dim(store, 0));
       return data->value;
     }
@@ -819,29 +821,102 @@ na_aref_main(int nidx, VALUE* idx, VALUE self, int keep_dim, int nd) {
   return na_aref_md(nidx, idx, self, keep_dim, nd, Qundef);
 }
 
-void nary_store_slice(int argc, VALUE* argv, VALUE self, int nd, VALUE value) {
-  rb_check_frozen(self);
-  if (argc == 1) {
-    VALUE index = argv[0];
-    if (RB_TYPE_P(index, T_ARRAY) && RARRAY_LEN(index) > 0 &&
-        RB_TYPE_P(RARRAY_AREF(index, 0), T_ARRAY)) {
-      index = rb_apply(numo_cNArray, id_bracket, index);
-    }
-    if (NA_IsNArray(index) && !RTEST(rb_obj_is_kind_of(index, numo_cBit))) {
-      narray_t* na_index;
-      GetNArray(index, na_index);
-      if (na_index->ndim > 1) {
-        if (na_index->size > 0) {
-          narray_t* target;
-          GetNArray(self, target);
-          na_get_pointer_for_write(target->type == NARRAY_VIEW_T ? NA_VIEW_DATA(target) : self);
-          na_aref_md(1, &index, self, 0, nd, value);
-        }
-        return;
-      }
+static bool na_has_nested_index(VALUE idx) {
+  long i;
+
+  for (i = 0; i < RARRAY_LEN(idx); i++) {
+    if (RB_TYPE_P(RARRAY_AREF(idx, i), T_ARRAY) || IsNArray(RARRAY_AREF(idx, i))) {
+      return true;
     }
   }
-  na_store(na_aref_main(argc, argv, self, 0, nd), value);
+  return false;
+}
+
+static void check_index_row_length(size_t len, size_t expected) {
+  if (len != expected) {
+    rb_raise(
+      nary_eShapeError, "rows of index array have different lengths (%" SZF "u and %" SZF "u)",
+      len, expected
+    );
+  }
+}
+
+// NArray[] fills short rows with 0, and a store would then write to element 0.
+static void check_nested_index_shape(VALUE idx, int ndim, const size_t* shape) {
+  size_t len = 0, n;
+  long i;
+  int j;
+  VALUE v;
+  narray_t* na;
+  bool same_ndim = true;
+
+  for (i = 0; same_ndim && i < RARRAY_LEN(idx); i++) {
+    v = RARRAY_AREF(idx, i);
+    n = 1;
+    if (RB_TYPE_P(v, T_ARRAY)) {
+      same_ndim = ndim > 1;
+      if (same_ndim) check_nested_index_shape(v, ndim - 1, shape + 1);
+    } else if (IsNArray(v)) {
+      GetNArray(v, na);
+      same_ndim = na->ndim == ndim - 1;
+      for (j = 0; same_ndim && j < na->ndim; j++) {
+        check_index_row_length(na->shape[j], shape[j + 1]);
+      }
+    } else {
+      same_ndim = ndim == 1;
+      if (
+        same_ndim && (rb_obj_is_kind_of(v, rb_cRange) || rb_obj_is_kind_of(v, rb_cArithSeq))
+      ) {
+        nary_step_sequence(v, &n, NULL, NULL);
+      }
+    }
+    len += n;
+  }
+  if (!same_ndim) {
+    rb_raise(nary_eShapeError, "elements of index array have different numbers of dimensions");
+  }
+  check_index_row_length(len, shape[0]);
+}
+
+// Returns the index as an NArray if it is one index of two or more dimensions.
+static VALUE na_multidim_index(int nidx, VALUE* idx) {
+  VALUE index = idx[0];
+  narray_t* na;
+
+  if (nidx != 1) {
+    return Qnil;
+  }
+  if (RB_TYPE_P(index, T_ARRAY) && na_has_nested_index(index)) {
+    index = rb_apply(numo_cNArray, id_bracket, index);
+  }
+  if (!IsNArray(index) || RTEST(rb_obj_is_kind_of(index, numo_cBit))) {
+    return Qnil;
+  }
+  GetNArray(index, na);
+  if (na->ndim < 2) {
+    return Qnil;
+  }
+  if (index != idx[0]) {
+    check_nested_index_shape(idx[0], na->ndim, na->shape);
+  }
+  return index;
+}
+
+// Validate nested indices before allocating the destination. The shaped
+// temporary in na_aref_md broadcasts the value before writing through the view.
+void nary_store_slice(int argc, VALUE* argv, VALUE self, int nd, VALUE value) {
+  rb_check_frozen(self);
+  VALUE index = na_multidim_index(argc, argv);
+  if (NIL_P(index)) {
+    na_store(na_aref_main(argc, argv, self, 0, nd), value);
+    return;
+  }
+  if (RNARRAY_SIZE(index) == 0) return;
+
+  narray_t* target;
+  GetNArray(self, target);
+  na_get_pointer_for_write(target->type == NARRAY_VIEW_T ? NA_VIEW_DATA(target) : self);
+  na_aref_md(1, &index, self, 0, nd, value);
 }
 
 static int check_index_count(int argc, int na_ndim, int count_new, int count_rest) {

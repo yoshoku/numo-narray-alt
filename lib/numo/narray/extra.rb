@@ -194,14 +194,19 @@ module Numo
       when NArray
         a
       when Array, Numeric
-        NArray.array_type(a).cast(a)
+        type_to_cast(a).cast(a)
       else
         raise TypeError, 'invalid type for NArray' unless a.respond_to?(:to_a)
 
         a = a.to_a
-        NArray.array_type(a).cast(a)
+        type_to_cast(a).cast(a)
       end
     end
+
+    def self.type_to_cast(obj)
+      NArray.array_type(obj) || raise(TypeError, 'no NArray type fits all the elements')
+    end
+    private_class_method :type_to_cast
 
     # Convert the argument to an narray.
     def self.asarray(a)
@@ -406,6 +411,7 @@ module Numo
     end
 
     # Insert values along the axis before the indices.
+    # @raise [Numo::NArray::ShapeError] if indice has two or more dimensions
     # @example
     #   a = Numo::DFloat[[1, 2], [3, 4]]
     #   a = Numo::Int32[[1, 1], [2, 2], [3, 3]]
@@ -477,8 +483,11 @@ module Numo
     #   #  [4, 999, 5, 6, 999, 7]]
 
     def insert(indice, values, axis: nil)
+      idx = Int64.asarray(indice)
+      raise ShapeError, 'indice should be 1-dimensional' if idx.ndim > 1
+
+      values = self.class.asarray(values)
       if axis
-        values = self.class.asarray(values)
         nd = values.ndim
         midx = ([:new] * (ndim - nd)) + ([true] * nd)
         case indice
@@ -488,9 +497,8 @@ module Numo
         end
         values = values[*midx]
       else
-        values = self.class.asarray(values).flatten
+        values = values.flatten
       end
-      idx = Int64.asarray(indice)
       nidx = idx.size
       if nidx == 1
         nidx = values.shape[axis || 0]
@@ -543,7 +551,7 @@ module Numo
       #   #  [3, 4, 6]]
 
       def concatenate(arrays, axis: 0)
-        klass = self == NArray ? NArray.array_type(arrays) : self
+        klass = self == NArray ? type_to_cast(arrays) : self
         nd = 0
         arrays = arrays.map do |a|
           case a
@@ -633,7 +641,7 @@ module Numo
       #   #  [3, 4]]
 
       def hstack(arrays)
-        klass = self == NArray ? NArray.array_type(arrays) : self
+        klass = self == NArray ? type_to_cast(arrays) : self
         nd = 0
         arys = arrays.map do |a|
           a = klass.cast(a)

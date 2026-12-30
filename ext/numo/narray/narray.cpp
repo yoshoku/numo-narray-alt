@@ -352,22 +352,23 @@ static void na_check_ndim(int ndim) {
 }
 
 void na_alloc_shape(narray_t* na, int ndim) {
+  size_t* shape = &(na->size);
+  size_t* old_shape;
+
   na_check_ndim(ndim);
 
+  // This can run the GC, which marks as many elements of an RObject as its size
+  // says, so the array has to keep its size until then.
+  if (ndim > 1) {
+    shape = ALLOC_N(size_t, ndim);
+  }
+  old_shape = na->shape;
+  na->shape = shape;
+  if (old_shape != NULL && old_shape != &(na->size)) {
+    xfree(old_shape);
+  }
   na->ndim = ndim;
   na->size = 0;
-  if (na->shape != NULL && na->shape != &(na->size)) {
-    xfree(na->shape);
-    na->shape = NULL;
-  }
-  switch (ndim) {
-  case 0:
-  case 1:
-    na->shape = &(na->size);
-    break;
-  default:
-    na->shape = ALLOC_N(size_t, ndim);
-  }
 }
 
 void na_setup_shape(narray_t* na, int ndim, size_t* shape) {
@@ -800,13 +801,29 @@ static size_t na_view_reach_end(narray_view_t* nv, size_t unit) {
   return nv->reach_end;
 }
 
+// Only a base that took a smaller shape can leave a view reaching past it,
+// and measuring scans index lists, so nothing is measured before that.
+int na_view_fits_base(VALUE self) {
+  narray_t *na, *base;
+  size_t unit, reach_end;
+
+  GetNArray(self, na);
+  if (NA_TYPE(na) != NARRAY_VIEW_T) {
+    return 1;
+  }
+  GetNArray(NA_VIEW_DATA(na), base);
+  if (!(base->flag[1] & NA_FL1_SHRUNK)) {
+    return 1;
+  }
+  unit = ((narray_type_info_t*)(RTYPEDDATA_TYPE(NA_VIEW_DATA(na))->data))->element_stride;
+  reach_end = na_view_reach_end((narray_view_t*)na, unit);
+  return reach_end == 0 || (reach_end - 1) / unit < NA_SIZE(base);
+}
+
 static char* na_get_pointer_for_rw(VALUE self, int flag) {
   char* ptr;
   VALUE obj;
   narray_t* na;
-  narray_view_t* nv;
-  size_t unit;
-  size_t reach_end;
 
   GetNArray(self, na);
   if ((flag & WRITE) && OBJ_FROZEN(self)) {
@@ -840,7 +857,6 @@ static char* na_get_pointer_for_rw(VALUE self, int flag) {
     }
     return ptr;
   case NARRAY_VIEW_T:
-    nv = (narray_view_t*)na;
     obj = NA_VIEW_DATA(na);
     if ((flag & WRITE) && OBJ_FROZEN(obj)) {
       rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
@@ -848,17 +864,11 @@ static char* na_get_pointer_for_rw(VALUE self, int flag) {
     GetNArray(obj, na);
     switch (NA_TYPE(na)) {
     case NARRAY_DATA_T:
-      // Only a base that took a smaller shape can leave a view reaching past it,
-      // and measuring scans index lists, so nothing is measured before that.
-      if (na->flag[1] & NA_FL1_SHRUNK) {
-        unit = ((narray_type_info_t*)(RTYPEDDATA_TYPE(obj)->data))->element_stride;
-        reach_end = na_view_reach_end(nv, unit);
-        if (reach_end > 0 && (reach_end - 1) / unit >= NA_SIZE(na)) {
-          rb_raise(
-            rb_eRuntimeError,
-            "this view was made when its base was larger and no longer fits in it"
-          );
-        }
+      if (!na_view_fits_base(self)) {
+        rb_raise(
+          rb_eRuntimeError,
+          "this view was made when its base was larger and no longer fits in it"
+        );
       }
       if (flag & WRITE) {
         na_pointer_copy_on_write(obj);

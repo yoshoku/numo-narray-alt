@@ -492,9 +492,8 @@ static void na_check_reshape(int argc, VALUE* argv, VALUE self, size_t* shape) {
 static VALUE na_reshape_bang(int argc, VALUE* argv, VALUE self) {
   size_t* shape;
   narray_t* na;
-  narray_view_t* na2;
-  ssize_t stride;
-  stridx_t* stridx;
+  narray_view_t* na2 = NULL;
+  ssize_t stride = 0;
   int i;
   VALUE tmp;
 
@@ -508,26 +507,20 @@ static VALUE na_reshape_bang(int argc, VALUE* argv, VALUE self) {
   GetNArray(self, na);
   if (na->type == NARRAY_VIEW_T) {
     GetNArrayView(self, na2);
+    stride = nary_element_stride(self);
     if (na->ndim < argc) {
-      stridx = ALLOC_N(stridx_t, argc);
-    } else {
-      stridx = na2->stridx;
-    }
-    if (na->ndim == 0) {
-      stride = nary_element_stride(self);
-    } else {
-      stride = SDX_GET_STRIDE(na2->stridx[na->ndim - 1]);
-    }
-    for (i = argc; i--;) {
-      SDX_SET_STRIDE(stridx[i], stride);
-      stride *= shape[i];
-    }
-    if (stridx != na2->stridx) {
-      xfree(na2->stridx);
-      na2->stridx = stridx;
+      REALLOC_N(na2->stridx, stridx_t, argc);
     }
   }
+  // Nothing can raise once the shape or the strides start to change, so an error
+  // leaves the view as it was.
   na_setup_shape(na, argc, shape);
+  if (na->type == NARRAY_VIEW_T) {
+    for (i = argc; i--;) {
+      SDX_SET_STRIDE(na2->stridx[i], stride);
+      stride *= shape[i];
+    }
+  }
   RB_ALLOCV_END(tmp);
   return self;
 }

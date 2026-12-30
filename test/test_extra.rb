@@ -214,6 +214,20 @@ class NArrayExtraTest < NArrayTestBase
     end
   end
 
+  def test_delete_with_an_index_array_of_two_dimensions
+    a = Numo::Int32[[1, 2, 3], [4, 5, 6]]
+
+    assert_equal([1, 4, 5], a.delete([[1, 2], [5, 1]]).to_a)
+    assert_equal([[2], [5]], a.delete([[0], [2]], 1).to_a)
+  end
+
+  def test_insert_with_an_index_array_of_two_dimensions
+    a = Numo::Int32[[1, 2, 3], [4, 5, 6]]
+
+    assert_raises(Numo::NArray::ShapeError) { a.insert([[1], [2]], [7, 8]) }
+    assert_raises(Numo::NArray::ShapeError) { a.insert([[1, 2]], 9, axis: 1) }
+  end
+
   def test_insert
     TYPES.each do |dtype|
       a = dtype[[1, 2], [3, 4], [5, 6]]
@@ -902,6 +916,24 @@ class NArrayExtraTest < NArrayTestBase
 
     a = Numo::NArray.cast(Set[1, 2, 3])
     assert_equal(Numo::Int32[1, 2, 3], a)
+  end
+
+  # Bit has no upcast to RObject, because Bit is set up before RObject exists.
+  def test_an_array_that_no_type_fits_is_rejected
+    [[nil], [nil, nil], [[nil], [nil]], Set[nil], [Numo::Bit[0], 'a']].each do |array|
+      assert_raises(TypeError) { Numo::NArray.cast(array) }
+      assert_raises(TypeError) { Numo::NArray.asarray(array) }
+    end
+    assert_raises(TypeError) { Numo::NArray.parse('nil nil') }
+    %i[concatenate hstack vstack dstack column_stack].each do |stack|
+      assert_raises(TypeError) { Numo::NArray.public_send(stack, [[nil], [nil]]) }
+    end
+    %i[concatenate hstack].each do |stack|
+      assert_raises(TypeError) { Numo::NArray.public_send(stack, [Numo::Bit[0], Numo::RObject[1]]) }
+    end
+
+    assert_predicate(Numo::DFloat.cast([nil])[0], :nan?)
+    assert_equal([1.5, 2.5], Numo::NArray.concatenate([[nil, 1.5], [2.5]])[1..].to_a)
   end
 
   def test_triu_indices

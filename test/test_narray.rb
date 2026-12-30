@@ -512,6 +512,103 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_store_of_a_view_that_overlaps_the_destination
+    stores = [
+      [->(a) { a[1.., true] }, ->(a) { a[0..-2, true] }],
+      [->(a) { a[0..-2, true] }, ->(a) { a[1.., true] }],
+      [->(a) { a[true, 1..] }, ->(a) { a[true, 0..-2] }],
+      [->(a) { a[0, 1..2] }, ->(a) { a[0, 0..1] }],
+      [->(a) { a[0, 0..-2].reverse }, ->(a) { a[0, 1..].reverse }],
+      [->(a) { a[0, 0..2].reverse }, ->(a) { a[0, 1..3] }],
+      [lambda(&:itself), lambda(&:reverse)],
+      [lambda(&:itself), lambda(&:transpose)],
+      [->(a) { a.transpose[1..2, 0..1] }, ->(a) { a.transpose[0..1, 1..2] }],
+      [lambda(&:itself), ->(a) { a[true, 2] }],
+      [->(a) { a[[0, 1], true] }, ->(a) { a[[1, 0], true] }]
+    ]
+    (TYPES + [Numo::RObject, Numo::Bit]).each do |dtype|
+      stores.each do |dst, src|
+        a = dtype.cast([[1, 0, 1, 1], [1, 1, 0, 0], [0, 1, 1, 1], [0, 0, 1, 0]])
+        b = a.dup
+        dst[a].store(src[a])
+        dst[b].store(src[b].dup)
+
+        assert_equal(b.to_a, a.to_a)
+      end
+    end
+  end
+
+  def test_store_of_a_column_to_the_next_column
+    a = Numo::Int32.new(3, 3).seq
+    a[true, 1] = a[true, 0]
+
+    assert_equal([[0, 0, 2], [3, 3, 5], [6, 6, 8]], a.to_a)
+  end
+
+  def test_store_of_an_inplace_view_that_overlaps_the_destination
+    a = Numo::Int32.new(5).seq
+    a[1..].store(a[0..-2].inplace)
+
+    assert_equal([0, 0, 1, 2, 3], a.to_a)
+  end
+
+  def test_store_of_a_view_that_overlaps_a_row_picked_by_an_index
+    a = Numo::Int32.new(4, 4).seq
+    a[[1], 1..3] = a[1..1, 0..2]
+
+    assert_equal([4, 4, 5, 6], a[1, true].to_a)
+  end
+
+  def test_store_of_an_array_of_rows_that_overlap_the_destination
+    dtypes = TYPES + [Numo::RObject, Numo::Bit]
+    (dtypes + dtypes.map { |dtype| Class.new(dtype) }).each do |dtype|
+      a = dtype.new(2, 3).store([[1, 0, 0], [0, 1, 1]])
+      rows = [a[1, true], a[0, true]]
+      a.store(rows)
+
+      assert_equal([[0, 1, 1], [1, 0, 0]], a.to_a)
+      assert_equal([[1, 0, 0], [0, 1, 1]], rows.map(&:to_a))
+
+      b = dtype.new(2, 2, 2).store([[[1, 0], [0, 1]], [[1, 1], [0, 0]]])
+      b.store([[b[1, 1, true], b[1, 0, true]], b[0, true, true]])
+
+      assert_equal([[[0, 0], [1, 1]], [[1, 0], [0, 1]]], b.to_a)
+    end
+  end
+
+  def test_store_keeps_a_view_that_is_an_element_of_a_robject
+    a = Numo::RObject[[1, 2], [3, 4]]
+    view = a[0, 0..0]
+    a.store([[view, 5], [6, 7]])
+
+    assert_same(view, a[0, 0])
+  end
+
+  def test_store_of_a_view_of_an_unallocated_array
+    a = Numo::RObject.new(3)
+
+    assert_equal([nil, nil, nil], a.store(a.reverse).to_a)
+  end
+
+  def test_store_raises_for_the_destination_before_a_view_that_no_longer_fits
+    a = Numo::Int32.new(5).seq
+    view = a[1..4]
+    a.send(:initialize_copy, Numo::Int32[1, 2])
+
+    assert_raises(Numo::NArray::ShapeError) { a.store(view) }
+    a.freeze
+    error = assert_raises(RuntimeError) { a.store(view) }
+    assert_equal('cannot write to frozen NArray.', error.message)
+  end
+
+  def test_store_does_not_read_rows_past_the_destination
+    a = Numo::Int32.new(4, 2).seq
+    row = a[1..3, true]
+    a.send(:initialize_copy, Numo::Int32[[1, 2], [3, 4]])
+
+    assert_equal([[10, 20], [30, 40]], a.store([[10, 20], [30, 40], row]).to_a)
+  end
+
   def test_store_keeps_the_offset_of_each_sub_narray
     TYPES.each do |dtype|
       src = dtype.new(2, 8).seq
@@ -929,6 +1026,136 @@ class NArrayTest < NArrayTestBase
       b[1, false][false] = 1
       assert_equal(dtype[0, 1, 0], b)
     end
+  end
+
+  def test_shaped_assignment_allocates_storage_and_respects_freeze
+    index = Numo::Int32[[3, 1], [2, 0]]
+    [Numo::Int32, Numo::Bit, Numo::RObject].each do |dtype|
+      a = dtype.new(4)
+      a[index] = [[1, 0], [1, 0]]
+      assert_equal([0, 0, 1, 1], a.to_a)
+
+      a.freeze
+      assert_raises(FrozenError) { a[index] = 0 }
+      assert_equal([0, 0, 1, 1], a.to_a)
+    end
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions
+    index = Numo::Int32[[0, 1], [3, 4]]
+    (TYPES + [Numo::RObject, Numo::Bit]).each do |dtype|
+      [index, index.to_a, [index[0, true], index[1, true]]].each do |idx|
+        a = dtype.zeros(6)
+        a[idx] = 1
+
+        assert_equal([1, 1, 0, 1, 1, 0], a.to_a)
+
+        a[idx] = [[1, 0], [0, 1]]
+
+        assert_equal([1, 0, 0, 0, 1, 0], a.to_a)
+      end
+    end
+  end
+
+  def test_aset_with_an_index_array_of_three_dimensions
+    index = Numo::Int32.new(2, 2, 2).seq
+    [index, index.to_a].each do |idx|
+      a = Numo::Int32.zeros(9)
+      a[idx] = Numo::Int32[[1], [2]]
+
+      assert_equal([1, 1, 2, 2, 1, 1, 2, 2, 0], a.to_a)
+    end
+  end
+
+  def test_aset_with_an_index_array_that_repeats_a_position_keeps_the_last_value
+    a = Numo::Int32.zeros(3)
+    a[Numo::Int32[[0, 0], [1, 1]]] = [[1, 2], [3, 4]]
+
+    assert_equal([2, 4, 0], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_repeats_the_value_in_the_shape_of_the_index
+    index = Numo::Int32[[0, 1], [3, 4]]
+    a = Numo::Int32.zeros(2, 3)
+    a[index] = Numo::Int32[7, 8]
+
+    assert_equal([[7, 8, 0], [7, 8, 0]], a.to_a)
+
+    a[index] = Numo::Int32[[5], [6]]
+
+    assert_equal([[5, 5, 0], [6, 6, 0]], a.to_a)
+    assert_raises(Numo::NArray::ShapeError) { a[index] = Numo::Int32[1, 2, 3] }
+  end
+
+  def test_aset_with_an_index_array_of_rows_in_different_shapes
+    [
+      [[1, 2], [3]], [[], [1, 2]], [[1, 2], 3], [[1, 2], [3, []]], [[1..2], [3]], [[(1..3).step(2)], [3]],
+      [[1, 2], Numo::Int32[3]], [Numo::Int32[[1, 2]], Numo::Int32[[3]]],
+      [[[0, 1], [2, 3]], [[1, 2]]], [[[0, 1], [2, 3]], [[1, 2], [3]]]
+    ].each do |index|
+      a = Numo::Int32[10, 11, 12, 13]
+
+      assert_raises(Numo::NArray::ShapeError, index.inspect) { a[index] = 7 }
+      assert_equal([10, 11, 12, 13], a.to_a, index.inspect)
+    end
+
+    a = Numo::Int32[10, 11, 12, 13]
+    error = assert_raises(Numo::NArray::ShapeError) { a[[[1, 2], [3]]] = 7 }
+
+    assert_equal('rows of index array have different lengths (1 and 2)', error.message)
+
+    error = assert_raises(Numo::NArray::ShapeError) { a[[[1, 2], 3]] = 7 }
+
+    assert_equal('elements of index array have different numbers of dimensions', error.message)
+
+    a[[[1..2], [(1..3).step(2)], Numo::Int32[3, 1]]] = 7
+
+    assert_equal([10, 7, 7, 7], a.to_a)
+  end
+
+  def test_aset_of_an_empty_array_with_an_index_array_of_two_dimensions
+    [Numo::Int32, Numo::DFloat, Numo::RObject, Numo::Bit].each do |dtype|
+      a = dtype[1, 1, 1, 1]
+      # With any index, an empty value stores nothing if its shape broadcasts.
+      a[[0]] = dtype.new(0)
+      a[Numo::Int32[[0], [3]]] = dtype.new(0)
+      a[Numo::Int32[[0, 1], [2, 3]]] = dtype.new(0, 1, 1)
+
+      assert_equal([1, 1, 1, 1], a.to_a, dtype)
+      assert_raises(Numo::NArray::ShapeError) { a[Numo::Int32[[0, 1], [2, 3]]] = dtype.new(0) }
+    end
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_for_one_axis
+    a = Numo::Int32.zeros(3, 3)
+
+    assert_raises(IndexError) { a[Numo::Int32[[0, 1], [1, 2]], 0] = 9 }
+    assert_equal([0] * 9, a.flatten.to_a)
+  end
+
+  def test_aset_with_a_mask_of_two_dimensions
+    a = Numo::Int32[[1, 2], [3, 4]]
+    a[Numo::Bit[[1, 0], [0, 1]]] = 7
+
+    assert_equal([[7, 2], [3, 7]], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_on_a_view
+    a = Numo::Int32.zeros(2, 4)
+    a[true, [3, 1]][Numo::Int32[[0], [-1]]] = [[1], [2]]
+
+    assert_equal([[0, 0, 0, 1], [0, 2, 0, 0]], a.to_a)
+  end
+
+  def test_aset_with_an_index_array_of_two_dimensions_that_fails_writes_nothing
+    a = Numo::Int32.zeros(4)
+
+    assert_raises(IndexError) { a[Numo::Int32[[0, 1], [2, 4]]] = 1 }
+    assert_equal([0, 0, 0, 0], a.to_a)
+
+    a[Numo::Int32.new(0, 2)] = 1
+
+    assert_equal([0, 0, 0, 0], a.to_a)
   end
 
   def test_index_array_on_a_zero_dimensional_array
@@ -1417,6 +1644,28 @@ class NArrayTest < NArrayTestBase
         assert_raises(Numo::NArray::ShapeError) { x.bincount(wtype.new(0, 5)) }
       end
     end
+  end
+
+  def test_bincount_with_weights_repeats_a_one_row_view_on_either_side
+    items = Numo::Int32[[2, 2, 2], [0, 2, 1], [1, 1, 1]]
+    one_row_views = [->(a) { a[1..1, true] }, ->(a) { a[1, true][:new, true] }, ->(a) { a[[1], true] }]
+    [Numo::SFloat, Numo::DFloat].each do |dtype|
+      weights = dtype[[100, 200, 300], [1, 2, 4], [500, 600, 700]]
+      one_row_views.each do |one_row|
+        assert_equal([[0, 0, 7], [1, 4, 2], [0, 7, 0]], items.bincount(one_row.call(weights)).to_a)
+        assert_equal([[100, 300, 200], [1, 4, 2], [500, 700, 600]], one_row.call(items).bincount(weights).to_a)
+      end
+    end
+  end
+
+  def test_bincount_with_weights_repeats_a_one_row_view_over_two_axes
+    items = Numo::Int32[[[2, 2, 2], [0, 2, 1]], [[1, 1, 1], [0, 1, 2]]]
+    weights = Numo::DFloat[[[100, 200, 300], [400, 500, 600]], [[1, 2, 4], [8, 16, 32]]]
+
+    assert_equal([[[0, 0, 7], [8, 32, 16]], [[0, 7, 0], [8, 16, 32]]],
+                 items.bincount(weights[1..1, true, true]).to_a)
+    assert_equal([[[0, 600, 0], [400, 500, 600]], [[0, 7, 0], [8, 16, 32]]],
+                 items[1..1, true, true].bincount(weights).to_a)
   end
 
   def test_bincount_rejects_an_item_that_overflows_the_output_length
@@ -2294,6 +2543,102 @@ class NArrayTest < NArrayTestBase
     assert_raises(NoMemoryError) { view.argmax }
   end
 
+  def test_inplace_with_an_operand_that_overlaps_the_result
+    pairs = [
+      [lambda(&:inplace), lambda(&:reverse)],
+      [lambda(&:inplace), ->(a) { a.reverse.inplace }],
+      [lambda(&:itself), ->(a) { a.transpose.inplace }],
+      [->(a) { a[1.., true].inplace }, ->(a) { a[0..-2, true] }],
+      [->(a) { a[0..-2, true].inplace }, ->(a) { a[1.., true] }],
+      [lambda(&:inplace), ->(a) { a[0..0, true] }],
+      [->(a) { a[0..0, true].inplace }, ->(a) { a.reverse.inplace }],
+      [->(a) { a[[2, 0], true].inplace }, ->(a) { a[[0, 1], true] }]
+    ]
+    [Numo::Int32, Numo::DFloat, Numo::DComplex, Numo::RObject].each do |dtype|
+      pairs.each do |left, right|
+        a = dtype.new(3, 3).seq(1)
+        # These operands are copies, so they share no data.
+        expected = left[a.dup].dup - right[a.dup].dup
+
+        assert_equal(expected.to_a, (left[a] - right[a]).to_a)
+      end
+    end
+  end
+
+  def test_inplace_writes_the_result_to_the_array_that_overlaps_the_operand
+    a = Numo::Int32.new(6).seq
+    result = a[1..].inplace + a[0..-2]
+
+    assert_equal([[1, 3, 5, 7, 9], [0, 1, 3, 5, 7, 9]], [result.to_a, a.to_a])
+
+    b = Numo::Bit[1, 0, 0, 1, 0]
+    result = b.inplace ^ b.reverse
+
+    assert_equal([[1, 1, 0, 1, 1]] * 2, [result.to_a, b.to_a])
+  end
+
+  def test_inplace_writes_the_result_to_the_second_operand
+    a = Numo::Int32[[1, 2], [3, 4]]
+    result = a.reverse + a.inplace
+
+    assert_equal([[[5, 5], [5, 5]]] * 2, [result.to_a, a.to_a])
+
+    b = Numo::Int32[[1, 2], [3, 4]]
+    result = b[0, true].inplace + b.inplace
+
+    assert_equal([[[2, 4], [4, 6]]] * 2, [result.to_a, b.to_a])
+
+    c = Numo::Int32[[1, 2], [3, 4]]
+    result = c[0..0, true].inplace + c.inplace
+
+    assert_equal([[[2, 4], [4, 6]]] * 2, [result.to_a, c.to_a])
+  end
+
+  def test_inplace_writes_the_result_to_the_operand_of_its_type
+    a = Class.new(Numo::Int32).new(4).fill(0)
+    b = Numo::Int32[1, 2, 3, 4, 5]
+    result = a.inplace.clip(b[0..-2], b[1..].inplace)
+
+    assert_equal([[1, 2, 3, 4], [1, 1, 2, 3, 4], [0, 0, 0, 0]], [result.to_a, b.to_a, a.to_a])
+  end
+
+  def test_inplace_division_by_an_element_of_the_array_itself
+    a = Numo::Int32[6, 13, 20]
+    result = a.inplace % a[0...1]
+
+    assert_equal([[0, 1, 2], [0, 1, 2]], [result.to_a, a.to_a])
+
+    b = Numo::Int32[6, 13, 20]
+    quotient, remainder = b.inplace.divmod(b[0...1])
+
+    assert_equal([[1, 2, 3], [0, 1, 2]], [quotient.to_a, remainder.to_a])
+  end
+
+  def test_inplace_clip_by_views_of_the_array_itself
+    a = Numo::Int32[2, 5, 3, 9]
+    a[1..].inplace.clip(Numo::Int32.zeros(3), a[0..-2])
+
+    assert_equal([2, 2, 3, 3], a.to_a)
+
+    b = Numo::Int32[2, 5, 3, 9]
+    b[1..].inplace.clip(b[0..-2], b[0..-2])
+
+    assert_equal([2, 2, 5, 3], b.to_a)
+  end
+
+  def test_inplace_atan2_with_a_view_of_the_array_itself
+    a = Numo::DFloat[1, 2, 3, 4]
+    expected = Numo::NMath.atan2(Numo::DFloat[1, 2, 3, 4], Numo::DFloat[4, 3, 2, 1])
+    result = Numo::NMath.atan2(a.inplace, a.reverse)
+
+    assert_equal([expected.to_a] * 2, [result.to_a, a.to_a])
+
+    b = Numo::Int32[1, 2, 3, 4]
+    result = Numo::NMath.atan2(b.inplace, b.reverse)
+
+    assert_equal([expected.to_a, [1, 2, 3, 4]], [result.to_a, b.to_a])
+  end
+
   def test_inplace_bang
     a = Numo::DFloat[1, 2, 3]
     refute_predicate(a, :inplace?)
@@ -2594,6 +2939,39 @@ class NArrayTest < NArrayTestBase
     assert_equal([2, 3], a.shape)
     assert_equal(6, a.size)
     assert_equal(Numo::DFloat[[1, 2, 3], [4, 5, 6]], a)
+  end
+
+  def test_reshape_bang_of_a_view
+    [[24], [6, 4], [2, 3, 4]].each do |shape|
+      a = Numo::Int32.new(3, 4, 6).seq
+      view = a[1, true, true]
+      assert_same(view, view.reshape!(*shape))
+      assert_equal(shape, view.shape)
+      assert_equal((24...48).to_a, view.to_a.flatten)
+      view.store(0)
+      assert_equal([*0...24, *Array.new(24, 0), *48...72], a.to_a.flatten)
+    end
+  end
+
+  def test_reshape_bang_that_raises_keeps_the_shape_of_a_view
+    # This view has no data, so reshape! cannot get the size of its elements.
+    member = Numo::Struct.new { int8 :byte }::DEFINITIONS[0][1]
+    assert_raises(TypeError) { member.reshape!(1, 1, 1) }
+    assert_empty(member.shape)
+  end
+
+  def test_changing_the_shape_of_a_robject_keeps_its_elements_through_the_gc
+    rows = -> { Array.new(4) { |i| "element #{i}" * 5 }.each_slice(2).to_a }
+    # tril!(1) and triu!(-1) have no element to clear in a 2x2 array.
+    changes = [[:reshape!, 4, 1], [:initialize, 2, 2], [:tril!, 1], [:triu!, -1]]
+    arrays = Array.new(changes.size) { Numo::RObject.new(2, 2).store(rows.call) }
+    begin
+      GC.stress = true
+      arrays.zip(changes) { |a, change| a.send(*change) }
+    ensure
+      GC.stress = false
+    end
+    assert_equal([rows.call.flatten] * 4, arrays.map { |a| a.to_a.flatten })
   end
 
   def test_reshape_rejects_negative_size
