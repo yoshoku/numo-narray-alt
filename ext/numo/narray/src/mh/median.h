@@ -53,20 +53,14 @@
   static void iter_##tDType##_median_prnan(na_loop_t* const lp) {                              \
     size_t n;                                                                                  \
     INIT_COUNTER(lp, n);                                                                       \
-    char* p1 = NDL_PTR(lp, 0);                                                                 \
-    char* p2 = NDL_PTR(lp, 1);                                                                 \
-    tDType* buf = (tDType*)p1;                                                                 \
-    tDType##_qsort_prnan(buf, n, sizeof(tDType));                                              \
-    for (; n; n--) {                                                                           \
-      if (!isnan(buf[n - 1])) break;                                                           \
+    tDType* buf = (tDType*)NDL_PTR(lp, 0);                                                     \
+    for (size_t i = 0; i < n; i++) {                                                           \
+      if (isnan(buf[i])) {                                                                     \
+        *(tDType*)NDL_PTR(lp, 1) = buf[i];                                                     \
+        return;                                                                                \
+      }                                                                                        \
     }                                                                                          \
-    if (n == 0) {                                                                              \
-      *(tDType*)p2 = buf[0];                                                                   \
-    } else if (n % 2 == 0) {                                                                   \
-      *(tDType*)p2 = (buf[n / 2 - 1] + buf[n / 2]) / 2;                                        \
-    } else {                                                                                   \
-      *(tDType*)p2 = buf[(n - 1) / 2];                                                         \
-    }                                                                                          \
+    iter_##tDType##_median_ignan(lp);                                                          \
   }                                                                                            \
                                                                                                \
   static VALUE tDType##_median(int argc, VALUE* argv, VALUE self) {                            \
