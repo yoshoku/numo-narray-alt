@@ -836,6 +836,7 @@ static VALUE ndloop_copy_overlapping_rows(VALUE dst, VALUE rows, int dim) {
 
 static VALUE ndloop_get_arg_type(ndfunc_t* nf, VALUE args, VALUE t);
 
+// True if all the arrays broadcast to the shape of v, so the result has that shape.
 static bool ndloop_has_broadcast_shape(VALUE v, VALUE args) {
   VALUE arg;
   narray_t *nv, *na;
@@ -861,8 +862,9 @@ static bool ndloop_has_broadcast_shape(VALUE v, VALUE args) {
   return true;
 }
 
-// The input that takes the result, or -1. For an in-place function, it has to be
-// the one that ndloop_find_inplace picks after the shape of the result is known.
+// The input that takes the result, or -1. For an in-place function, it must always
+// be the one that ndloop_find_inplace picks later. If the two differ, the loop can
+// read its own results again.
 static int ndloop_find_written_arg(ndfunc_t* nf, VALUE args) {
   int j;
   VALUE v, result_type;
@@ -874,6 +876,7 @@ static int ndloop_find_written_arg(ndfunc_t* nf, VALUE args) {
     return -1;
   }
   for (j = 0; j < nf->nin; j++) {
+    // An in-place function that takes a symbol, such as cumsum, has no other array.
     if (nf->ain[j].dim > 0 || RB_TYPE_P(nf->ain[j].type, T_SYMBOL)) {
       return -1;
     }
@@ -889,8 +892,9 @@ static int ndloop_find_written_arg(ndfunc_t* nf, VALUE args) {
   return -1;
 }
 
-// A function that takes whole axes (dim > 0) reads and writes in its own order,
-// so only the functions that go element by element are handled.
+// Copies the inputs that overlap with the one that takes the result, for functions
+// like store and for in-place ones. A function that takes whole axes (dim > 0) is
+// not handled, because it reads and writes in its own order.
 static void ndloop_copy_overlapping_args(ndfunc_t* nf, VALUE args) {
   int j, written;
   VALUE dst, src;
