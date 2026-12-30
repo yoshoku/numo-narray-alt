@@ -816,34 +816,49 @@ static bool na_has_nested_index(VALUE idx) {
   return false;
 }
 
+static void check_index_row_length(size_t len, size_t expected) {
+  if (len != expected) {
+    rb_raise(
+      nary_eShapeError, "rows of index array have different lengths (%" SZF "u and %" SZF "u)",
+      len, expected
+    );
+  }
+}
+
 // NArray[] fills short rows with 0, and a store would then write to element 0.
 static void check_nested_index_shape(VALUE idx, int ndim, const size_t* shape) {
   size_t len = 0, n;
   long i;
+  int j;
   VALUE v;
   narray_t* na;
-  bool ok = true;
+  bool same_ndim = true;
 
-  for (i = 0; ok && i < RARRAY_LEN(idx); i++) {
+  for (i = 0; same_ndim && i < RARRAY_LEN(idx); i++) {
     v = RARRAY_AREF(idx, i);
     n = 1;
     if (RB_TYPE_P(v, T_ARRAY)) {
-      ok = ndim > 1;
-      if (ok) check_nested_index_shape(v, ndim - 1, shape + 1);
+      same_ndim = ndim > 1;
+      if (same_ndim) check_nested_index_shape(v, ndim - 1, shape + 1);
     } else if (IsNArray(v)) {
       GetNArray(v, na);
-      ok = na->ndim == ndim - 1 && MEMCMP(na->shape, shape + 1, size_t, na->ndim) == 0;
+      same_ndim = na->ndim == ndim - 1;
+      for (j = 0; same_ndim && j < na->ndim; j++) {
+        check_index_row_length(na->shape[j], shape[j + 1]);
+      }
     } else {
-      ok = ndim == 1;
-      if (ok && (rb_obj_is_kind_of(v, rb_cRange) || rb_obj_is_kind_of(v, rb_cArithSeq))) {
+      same_ndim = ndim == 1;
+      if (same_ndim &&
+          (rb_obj_is_kind_of(v, rb_cRange) || rb_obj_is_kind_of(v, rb_cArithSeq))) {
         nary_step_sequence(v, &n, NULL, NULL);
       }
     }
     len += n;
   }
-  if (!ok || len != shape[0]) {
-    rb_raise(nary_eShapeError, "rows of index array have different shapes");
+  if (!same_ndim) {
+    rb_raise(nary_eShapeError, "elements of index array have different numbers of dimensions");
   }
+  check_index_row_length(len, shape[0]);
 }
 
 // Returns the index as an NArray if it is one index of two or more dimensions.
