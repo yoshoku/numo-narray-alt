@@ -834,18 +834,78 @@ static VALUE ndloop_copy_overlapping_rows(VALUE dst, VALUE rows, int dim) {
   return copied_rows;
 }
 
-// A function that takes whole axes (dim > 0) reads and writes in its own order,
-// so only the functions that go element by element are handled.
-static void ndloop_copy_overlapping_args(ndfunc_t* nf, VALUE args) {
+static VALUE ndloop_get_arg_type(ndfunc_t* nf, VALUE args, VALUE t);
+
+// True if all the arrays broadcast to the shape of v, so the result has that shape.
+static bool ndloop_has_broadcast_shape(VALUE v, VALUE args) {
+  VALUE arg;
+  narray_t *nv, *na;
+  int i, j, offset;
+
+  GetNArray(v, nv);
+  for (j = 0; j < RARRAY_LEN(args); j++) {
+    arg = RARRAY_AREF(args, j);
+    if (!IsNArray(arg)) {
+      continue;
+    }
+    GetNArray(arg, na);
+    offset = nv->ndim - na->ndim;
+    if (offset < 0) {
+      return false;
+    }
+    for (i = 0; i < na->ndim; i++) {
+      if (na->shape[i] != 1 && na->shape[i] != nv->shape[offset + i]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The input that takes the result, or -1. For an in-place function, it must always
+// be the one that ndloop_find_inplace picks later. If the two differ, the loop can
+// read its own results again.
+static int ndloop_find_written_arg(ndfunc_t* nf, VALUE args) {
   int j;
+  VALUE v, result_type;
+
+  if (nf->ain[0].type == OVERWRITE) {
+    return nf->ain[0].dim > 0 ? -1 : 0;
+  }
+  if (!NDF_TEST(nf, NDF_INPLACE) || nf->nout == 0 || nf->aout[0].dim > 0) {
+    return -1;
+  }
+  for (j = 0; j < nf->nin; j++) {
+    // An in-place function that takes a symbol, such as cumsum, has no other array.
+    if (nf->ain[j].dim > 0 || RB_TYPE_P(nf->ain[j].type, T_SYMBOL)) {
+      return -1;
+    }
+  }
+  result_type = ndloop_get_arg_type(nf, args, nf->aout[0].type);
+  for (j = 0; j < nf->nin; j++) {
+    v = RARRAY_AREF(args, j);
+    if (IsNArray(v) && TEST_INPLACE(v) && rb_obj_class(v) == result_type &&
+        ndloop_has_broadcast_shape(v, args)) {
+      return j;
+    }
+  }
+  return -1;
+}
+
+// Copies the inputs that overlap with the one that takes the result, for functions
+// like store and for in-place ones. A function that takes whole axes (dim > 0) is
+// not handled, because it reads and writes in its own order.
+static void ndloop_copy_overlapping_args(ndfunc_t* nf, VALUE args) {
+  int j, written;
   VALUE dst, src;
 
-  if (nf->nin < 2 || nf->ain[0].type != OVERWRITE || nf->ain[0].dim > 0) {
+  written = nf->nin < 2 ? -1 : ndloop_find_written_arg(nf, args);
+  if (written < 0) {
     return;
   }
-  dst = RARRAY_AREF(args, 0);
-  for (j = 1; j < nf->nin; j++) {
-    if (RB_TYPE_P(nf->ain[j].type, T_SYMBOL) || nf->ain[j].type == OVERWRITE) {
+  dst = RARRAY_AREF(args, written);
+  for (j = 0; j < nf->nin; j++) {
+    if (j == written || RB_TYPE_P(nf->ain[j].type, T_SYMBOL) || nf->ain[j].type == OVERWRITE) {
       continue;
     }
     src = RARRAY_AREF(args, j);
