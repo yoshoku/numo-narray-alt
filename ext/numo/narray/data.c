@@ -406,8 +406,8 @@ static VALUE na_reshape_bang(int argc, VALUE* argv, VALUE self) {
       REALLOC_N(na2->stridx, stridx_t, argc);
     }
   }
-  // The last call that can raise, so the strides are still the old ones if it
-  // does.
+  // Nothing can raise once the shape or the strides start to change, so an error
+  // leaves the view as it was.
   na_setup_shape(na, argc, shape);
   if (na->type == NARRAY_VIEW_T) {
     for (i = argc; i--;) {
