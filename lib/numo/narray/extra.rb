@@ -322,6 +322,7 @@ module Numo
     end
 
     # Insert values along the axis before the indices.
+    # @raise [Numo::NArray::ShapeError] if indice has two or more dimensions
     # @example
     #   a = Numo::DFloat[[1, 2], [3, 4]]
     #   a = Numo::Int32[[1, 1], [2, 2], [3, 3]]
@@ -393,6 +394,9 @@ module Numo
     #   #  [4, 999, 5, 6, 999, 7]]
 
     def insert(indice, values, axis: nil)
+      idx = Int64.asarray(indice)
+      raise ShapeError, 'indice should be 1-dimensional' if idx.ndim > 1
+
       values = self.class.asarray(values)
       if axis
         nd = values.ndim
@@ -406,9 +410,6 @@ module Numo
       else
         values = values.flatten
       end
-      idx = Int64.asarray(indice)
-      raise ShapeError, 'indice should be 1-dimensional' if idx.ndim > 1
-
       nidx = idx.size
       if nidx == 1
         nidx = values.shape[axis || 0]
