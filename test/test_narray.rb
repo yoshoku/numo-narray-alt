@@ -2427,6 +2427,7 @@ class NArrayTest < NArrayTestBase
     [Numo::Int32, Numo::DFloat, Numo::DComplex, Numo::RObject].each do |dtype|
       pairs.each do |left, right|
         a = dtype.new(3, 3).seq(1)
+        # These operands are copies, so they share no data.
         expected = left[a.dup].dup - right[a.dup].dup
 
         assert_equal(expected.to_a, (left[a] - right[a]).to_a)
@@ -2488,6 +2489,24 @@ class NArrayTest < NArrayTestBase
     a[1..].inplace.clip(Numo::Int32.zeros(3), a[0..-2])
 
     assert_equal([2, 2, 3, 3], a.to_a)
+
+    b = Numo::Int32[2, 5, 3, 9]
+    b[1..].inplace.clip(b[0..-2], b[0..-2])
+
+    assert_equal([2, 2, 5, 3], b.to_a)
+  end
+
+  def test_inplace_atan2_with_a_view_of_the_array_itself
+    a = Numo::DFloat[1, 2, 3, 4]
+    expected = Numo::NMath.atan2(Numo::DFloat[1, 2, 3, 4], Numo::DFloat[4, 3, 2, 1])
+    result = Numo::NMath.atan2(a.inplace, a.reverse)
+
+    assert_equal([expected.to_a] * 2, [result.to_a, a.to_a])
+
+    b = Numo::Int32[1, 2, 3, 4]
+    result = Numo::NMath.atan2(b.inplace, b.reverse)
+
+    assert_equal([expected.to_a, [1, 2, 3, 4]], [result.to_a, b.to_a])
   end
 
   def test_inplace_bang
