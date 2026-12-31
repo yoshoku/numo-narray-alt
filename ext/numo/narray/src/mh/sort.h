@@ -111,7 +111,8 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
 #define DEF_TYPED_QSORT_FUNC(tDType, fQsort, fCmp, fCmpGt)                                     \
   static void tDType##_##fQsort(void* a, size_t n, ssize_t es) {                               \
     char *pa, *pb, *pc, *pd, *pl, *pm, *pn;                                                    \
-    int d, r, swaptype, presorted;                                                             \
+    ssize_t d, len;                                                                            \
+    int r, swaptype, presorted;                                                                \
                                                                                                \
   loop:                                                                                        \
     SWAPINIT(a, es);                                                                           \
@@ -133,7 +134,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
       pl = (char*)a;                                                                           \
       pn = (char*)a + (n - 1) * es;                                                            \
       if (n > 40) {                                                                            \
-        d = (int)((n / 8) * es);                                                               \
+        d = (n / 8) * es;                                                                      \
         pl = med3(pl, pl + d, pl + 2 * d, fCmpGt);                                             \
         pm = med3(pm - d, pm, pm + d, fCmpGt);                                                 \
         pn = med3(pn - 2 * d, pn - d, pn, fCmpGt);                                             \
@@ -161,14 +162,14 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
       swap(pb, pc);                                                                            \
     }                                                                                          \
     pn = (char*)a + n * es;                                                                    \
-    r = (int)Min(pa - (char*)a, pb - pa);                                                      \
-    vecswap(a, pb - r, r);                                                                     \
-    r = (int)Min(pd - pc, pn - pd - es);                                                       \
-    vecswap(pb, pn - r, r);                                                                    \
-    if ((r = (int)(pb - pa)) > es) tDType##_##fQsort(a, r / es, es);                           \
-    if ((r = (int)(pd - pc)) > es) {                                                           \
-      a = pn - r;                                                                              \
-      n = r / es;                                                                              \
+    len = Min(pa - (char*)a, pb - pa);                                                         \
+    vecswap(a, pb - len, len);                                                                 \
+    len = Min(pd - pc, pn - pd - es);                                                          \
+    vecswap(pb, pn - len, len);                                                                \
+    if ((len = pb - pa) > es) tDType##_##fQsort(a, len / es, es);                              \
+    if ((len = pd - pc) > es) {                                                                \
+      a = pn - len;                                                                            \
+      n = len / es;                                                                            \
       goto loop;                                                                               \
     }                                                                                          \
   }
