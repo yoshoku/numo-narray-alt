@@ -28,4 +28,4 @@ jobs:
       run: sudo apt-get update && sudo apt-get install -y zsh
     - name: Run clang-format
       shell: zsh {0}
-      run: clang-format --style=file --Werror --dry-run ext/**/*.h ext/**/*.c
+      run: clang-format --style=file --Werror --dry-run ext/**/*.h ext/**/*.cpp

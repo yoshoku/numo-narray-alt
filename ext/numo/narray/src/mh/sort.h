@@ -141,7 +141,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
       }                                                                                        \
       pm = med3(pl, pm, pn, fCmpGt);                                                           \
     }                                                                                          \
-    swap(a, pm);                                                                               \
+    swap(static_cast<char*>(a), pm);                                                           \
     for (pa = pb = (char*)a + es, pc = pd = (char*)a + (n - 1) * es; pb <= pc;                 \
          pb += es, pc -= es) {                                                                 \
       while (pb <= pc && (r = fCmp(pb, a)) <= 0) {                                             \
@@ -163,7 +163,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
     }                                                                                          \
     pn = (char*)a + n * es;                                                                    \
     len = Min(pa - (char*)a, pb - pa);                                                         \
-    vecswap(a, pb - len, len);                                                                 \
+    vecswap(static_cast<char*>(a), pb - len, len);                                             \
     len = Min(pd - pc, pn - pd - es);                                                          \
     vecswap(pb, pn - len, len);                                                                \
     if ((len = pb - pa) > es) tDType##_##fQsort(a, len / es, es);                              \
@@ -310,7 +310,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
     rb_funcall(idx, rb_intern("seq"), 0);                                                      \
     size_t size = na->size * sizeof(void*);                                                    \
     VALUE tmp;                                                                                 \
-    char* buf = RB_ALLOCV(tmp, size);                                                          \
+    char* buf = RB_ALLOCV_N(char, tmp, size);                                                  \
     VALUE res = na_ndloop3(&ndf, buf, 3, self, idx, reduce);                                   \
     RB_ALLOCV_END(tmp);                                                                        \
     return res;                                                                                \
@@ -404,7 +404,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
     rb_funcall(idx, rb_intern("seq"), 0);                                                      \
     size_t size = na->size * sizeof(void*);                                                    \
     VALUE tmp;                                                                                 \
-    char* buf = RB_ALLOCV(tmp, size);                                                          \
+    char* buf = RB_ALLOCV_N(char, tmp, size);                                                  \
     VALUE res = na_ndloop3(&ndf, buf, 3, self, idx, reduce);                                   \
     RB_ALLOCV_END(tmp);                                                                        \
     return res;                                                                                \

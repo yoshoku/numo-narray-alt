@@ -9,7 +9,12 @@ end
 
 rm_f d('numo/extconf.h')
 
-$INCFLAGS = "-Itypes #{$INCFLAGS}"
+$CXXFLAGS << ' -std=c++23 -Wall -Wextra -Wpedantic'
+$INCFLAGS = "-Itypes #{$INCFLAGS.gsub(/-I(?=\$\((?:arch_hdrdir|hdrdir)\))/, '-isystem ')}"
+cxx = MakeMakefile['C++']
+unless checking_for('a C++23 compiler') { cxx.try_compile('int main() {}') }
+  abort 'Numo::NArray Alternative requires a C++23 compiler.'
+end
 $VPATH << '$(srcdir)/src'
 
 $INSTALLFILES = Dir.glob(%w[numo/*.h numo/types/*.h]).map { |x| [x, '$(archdir)/../'] }
@@ -68,7 +73,9 @@ have_var('rb_cComplex')
 
 $defs << '-DNUMO_NO_SIMD' if with_config('no-simd', false)
 
-$objs = srcs.collect { |i| "#{i}.o" }
+$srcs = srcs.map { |name| "#{name}.cpp" }
+headers = Dir.glob('{*.h,numo/**/*.h,src/**/*.h}', base: __dir__).sort
+File.write(d('depend'), "$(OBJS): #{headers.map { |header| "$(srcdir)/#{header}" }.join(' ')}\n")
 
 create_header d('numo/extconf.h')
 

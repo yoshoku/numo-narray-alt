@@ -3,18 +3,14 @@
 require 'bundler/gem_tasks'
 
 task :doc do
-  dir = 'ext/numo/narray'
-  src = %w[array.c data.c index.c math.c narray.c rand.c struct.c]
-        .map { |s| File.join(dir, s) } +
-        [File.join(dir, 't_*.c'), 'lib/numo/narray/extra.rb']
-  sh 'cd ext/numo/narray; ruby extconf.rb; make src'
-  sh "rm -rf yard .yardoc; yard doc -o yard -m markdown -r README.md #{src.join(' ')}"
+  root = 'ext/numo/narray/narray.cpp'
+  sources = [root] + FileList['ext/numo/narray/**/*.cpp', 'lib/numo/narray/*.rb'].exclude(root)
+  sh 'yard', 'doc', '-o', 'yard', '-m', 'markdown', '-r', 'README.md', *sources
 end
 
 task :'clang-format' do
-  sh 'bash -c "shopt -s globstar && clang-format -style=file -Werror --dry-run ext/numo/narray/**/*.{c,h}"' do |ok, _res|
-    puts 'clang-format violations found, here is the autofix command: clang-format --style=file -i ...' unless ok
-  end
+  sources = FileList['ext/numo/narray/**/*.{cpp,h}']
+  sh 'clang-format', '--style=file', '--Werror', '--dry-run', *sources
 end
 
 require 'ruby_memcheck' if ENV['BUNDLE_WITH'] == 'memcheck'

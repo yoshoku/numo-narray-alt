@@ -17,15 +17,14 @@ end
 Gem::Specification.new do |spec| # rubocop:disable Metrics/BlockLength
   spec.name          = 'numo-narray-alt'
   spec.version       = NARRAY_VERSION
-  spec.authors       = ['yoshoku']
-  spec.email         = ['yoshoku@outlook.com']
+  spec.authors       = ['yoshoku', 'Juha Korpela']
   spec.description   = <<~DESC
     Numo::NArray Alternative is a project forked from Numo::NArray.
     The project aims to support the latest Ruby features,
     release bug fixes as quickly as possible, and adopt modern development practices.
   DESC
-  spec.summary       = 'Numo::NArray Alternative is a project forked from Numo::NArray.'
-  spec.homepage      = 'https://github.com/yoshoku/numo-narray-alt'
+  spec.summary  = 'EcoFinSys C++23 fork of Numo::NArray Alternative.'
+  spec.homepage = 'https://github.com/jkorpela/numo-narray-alt'
   spec.license       = 'BSD-3-Clause'
   spec.required_ruby_version = '>= 3.2.0'
 
@@ -34,7 +33,12 @@ Gem::Specification.new do |spec| # rubocop:disable Metrics/BlockLength
   spec.metadata['documentation_uri'] = "https://gemdocs.org/gems/#{spec.name}/#{spec.version}/"
   spec.metadata['rubygems_mfa_required'] = 'true'
 
-  spec.files         = `git ls-files Gemfile LICENSE README.md Rakefile lib ext numo-narray-alt.gemspec`.split($INPUT_RECORD_SEPARATOR) # rubocop:disable Layout/LineLength
+  spec.files = Dir.glob(%w[
+                          Gemfile LICENSE README.md Rakefile numo-narray-alt.gemspec
+                          lib/**/*.rb ext/numo/narray/**/*.{cpp,h,def,rb}
+                          doc/*.rdoc examples/*.rb test/**/*.rb test/oracles/*.{json,py}
+                        ])
+  spec.files.delete('ext/numo/narray/numo/extconf.h')
   spec.executables   = spec.files.grep(%r{^bin/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']
   spec.extensions    = ['ext/numo/narray/extconf.rb']

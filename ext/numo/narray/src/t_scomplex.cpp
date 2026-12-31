@@ -187,6 +187,18 @@ DEF_NARRAY_FLT_EXP_METHOD_FUNC(scomplex, numo_cSComplex)
 DEF_NARRAY_FLT_EXP2_METHOD_FUNC(scomplex, numo_cSComplex)
 DEF_NARRAY_FLT_EXP10_METHOD_FUNC(scomplex, numo_cSComplex)
 DEF_NARRAY_FLT_SIN_METHOD_FUNC(scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(csc, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(sec, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(cot, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(csch, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(sech, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(coth, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acsc, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(asec, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acot, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acsch, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(asech, scomplex, numo_cSComplex)
+DEF_NARRAY_FLT_UNARY_MATH_METHOD_FUNC(acoth, scomplex, numo_cSComplex)
 DEF_NARRAY_FLT_COS_METHOD_FUNC(scomplex, numo_cSComplex)
 DEF_NARRAY_FLT_TAN_METHOD_FUNC(scomplex, numo_cSComplex)
 DEF_NARRAY_FLT_ASIN_METHOD_FUNC(scomplex, numo_cSComplex)
@@ -244,17 +256,10 @@ static narray_type_info_t scomplex_info = {
 
 };
 
-static const rb_data_type_t scomplex_data_type = {
-  "Numo::SComplex",
-  {
-    0,
-    scomplex_free,
-    scomplex_memsize,
-  },
-  &na_data_type,
-  &scomplex_info,
-  RUBY_TYPED_FROZEN_SHAREABLE, // flags
-};
+static const rb_data_type_t scomplex_data_type = numo::data_type(
+  "Numo::SComplex", nullptr, scomplex_free, scomplex_memsize, &na_data_type, &scomplex_info,
+  RUBY_TYPED_FROZEN_SHAREABLE
+);
 
 static VALUE scomplex_s_alloc_func(VALUE klass) {
   narray_data_t* na = ALLOC(narray_data_t);
@@ -282,7 +287,7 @@ static VALUE scomplex_allocate(VALUE self) {
   case NARRAY_DATA_T:
     ptr = NA_DATA_PTR(na);
     if (na->size > 0 && ptr == NULL) {
-      ptr = xmalloc2(na->size, sizeof(dtype));
+      ptr = static_cast<char*>(xmalloc2(na->size, sizeof(dtype)));
 
       NA_DATA_PTR(na) = ptr;
       NA_DATA_OWNED(na) = TRUE;
@@ -883,6 +888,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of sqrt(x).
    */
   rb_define_module_function(mTM, "sqrt", scomplex_math_s_sqrt, 1);
+  rb_define_singleton_method(cT, "sqrt", scomplex_math_s_sqrt, 1);
   /**
    * Calculate cbrt(x).
    * @overload cbrt(x)
@@ -890,6 +896,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of cbrt(x).
    */
   rb_define_module_function(mTM, "cbrt", scomplex_math_s_cbrt, 1);
+  rb_define_singleton_method(cT, "cbrt", scomplex_math_s_cbrt, 1);
   /**
    * Calculate log(x).
    * @overload log(x)
@@ -897,6 +904,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of log(x).
    */
   rb_define_module_function(mTM, "log", scomplex_math_s_log, 1);
+  rb_define_singleton_method(cT, "log", scomplex_math_s_log, 1);
   /**
    * Calculate log2(x).
    * @overload log2(x)
@@ -904,6 +912,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of log2(x).
    */
   rb_define_module_function(mTM, "log2", scomplex_math_s_log2, 1);
+  rb_define_singleton_method(cT, "log2", scomplex_math_s_log2, 1);
   /**
    * Calculate log10(x).
    * @overload log10(x)
@@ -911,6 +920,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of log10(x).
    */
   rb_define_module_function(mTM, "log10", scomplex_math_s_log10, 1);
+  rb_define_singleton_method(cT, "log10", scomplex_math_s_log10, 1);
   /**
    * Calculate exp(x).
    * @overload exp(x)
@@ -918,6 +928,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of exp(x).
    */
   rb_define_module_function(mTM, "exp", scomplex_math_s_exp, 1);
+  rb_define_singleton_method(cT, "exp", scomplex_math_s_exp, 1);
   /**
    * Calculate exp2(x).
    * @overload exp2(x)
@@ -925,6 +936,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of exp2(x).
    */
   rb_define_module_function(mTM, "exp2", scomplex_math_s_exp2, 1);
+  rb_define_singleton_method(cT, "exp2", scomplex_math_s_exp2, 1);
   /**
    * Calculate exp10(x).
    * @overload exp10(x)
@@ -932,6 +944,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of exp10(x).
    */
   rb_define_module_function(mTM, "exp10", scomplex_math_s_exp10, 1);
+  rb_define_singleton_method(cT, "exp10", scomplex_math_s_exp10, 1);
   /**
    * Calculate sin(x).
    * @overload sin(x)
@@ -939,6 +952,31 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of sin(x).
    */
   rb_define_module_function(mTM, "sin", scomplex_math_s_sin, 1);
+  rb_define_singleton_method(cT, "sin", scomplex_math_s_sin, 1);
+  rb_define_module_function(mTM, "csc", scomplex_math_s_csc, 1);
+  rb_define_singleton_method(cT, "csc", scomplex_math_s_csc, 1);
+  rb_define_module_function(mTM, "sec", scomplex_math_s_sec, 1);
+  rb_define_singleton_method(cT, "sec", scomplex_math_s_sec, 1);
+  rb_define_module_function(mTM, "cot", scomplex_math_s_cot, 1);
+  rb_define_singleton_method(cT, "cot", scomplex_math_s_cot, 1);
+  rb_define_module_function(mTM, "csch", scomplex_math_s_csch, 1);
+  rb_define_singleton_method(cT, "csch", scomplex_math_s_csch, 1);
+  rb_define_module_function(mTM, "sech", scomplex_math_s_sech, 1);
+  rb_define_singleton_method(cT, "sech", scomplex_math_s_sech, 1);
+  rb_define_module_function(mTM, "coth", scomplex_math_s_coth, 1);
+  rb_define_singleton_method(cT, "coth", scomplex_math_s_coth, 1);
+  rb_define_module_function(mTM, "acsc", scomplex_math_s_acsc, 1);
+  rb_define_singleton_method(cT, "acsc", scomplex_math_s_acsc, 1);
+  rb_define_module_function(mTM, "asec", scomplex_math_s_asec, 1);
+  rb_define_singleton_method(cT, "asec", scomplex_math_s_asec, 1);
+  rb_define_module_function(mTM, "acot", scomplex_math_s_acot, 1);
+  rb_define_singleton_method(cT, "acot", scomplex_math_s_acot, 1);
+  rb_define_module_function(mTM, "acsch", scomplex_math_s_acsch, 1);
+  rb_define_singleton_method(cT, "acsch", scomplex_math_s_acsch, 1);
+  rb_define_module_function(mTM, "asech", scomplex_math_s_asech, 1);
+  rb_define_singleton_method(cT, "asech", scomplex_math_s_asech, 1);
+  rb_define_module_function(mTM, "acoth", scomplex_math_s_acoth, 1);
+  rb_define_singleton_method(cT, "acoth", scomplex_math_s_acoth, 1);
   /**
    * Calculate cos(x).
    * @overload cos(x)
@@ -946,6 +984,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of cos(x).
    */
   rb_define_module_function(mTM, "cos", scomplex_math_s_cos, 1);
+  rb_define_singleton_method(cT, "cos", scomplex_math_s_cos, 1);
   /**
    * Calculate tan(x).
    * @overload tan(x)
@@ -953,6 +992,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of tan(x).
    */
   rb_define_module_function(mTM, "tan", scomplex_math_s_tan, 1);
+  rb_define_singleton_method(cT, "tan", scomplex_math_s_tan, 1);
   /**
    * Calculate asin(x).
    * @overload asin(x)
@@ -960,6 +1000,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of asin(x).
    */
   rb_define_module_function(mTM, "asin", scomplex_math_s_asin, 1);
+  rb_define_singleton_method(cT, "asin", scomplex_math_s_asin, 1);
   /**
    * Calculate acos(x).
    * @overload acos(x)
@@ -967,6 +1008,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of acos(x).
    */
   rb_define_module_function(mTM, "acos", scomplex_math_s_acos, 1);
+  rb_define_singleton_method(cT, "acos", scomplex_math_s_acos, 1);
   /**
    * Calculate atan(x).
    * @overload atan(x)
@@ -974,6 +1016,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of atan(x).
    */
   rb_define_module_function(mTM, "atan", scomplex_math_s_atan, 1);
+  rb_define_singleton_method(cT, "atan", scomplex_math_s_atan, 1);
   /**
    * Calculate sinh(x).
    * @overload sinh(x)
@@ -981,6 +1024,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of sinh(x).
    */
   rb_define_module_function(mTM, "sinh", scomplex_math_s_sinh, 1);
+  rb_define_singleton_method(cT, "sinh", scomplex_math_s_sinh, 1);
   /**
    * Calculate cosh(x).
    * @overload cosh(x)
@@ -988,6 +1032,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of cosh(x).
    */
   rb_define_module_function(mTM, "cosh", scomplex_math_s_cosh, 1);
+  rb_define_singleton_method(cT, "cosh", scomplex_math_s_cosh, 1);
   /**
    * Calculate tanh(x).
    * @overload tanh(x)
@@ -995,6 +1040,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of tanh(x).
    */
   rb_define_module_function(mTM, "tanh", scomplex_math_s_tanh, 1);
+  rb_define_singleton_method(cT, "tanh", scomplex_math_s_tanh, 1);
   /**
    * Calculate asinh(x).
    * @overload asinh(x)
@@ -1002,6 +1048,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of asinh(x).
    */
   rb_define_module_function(mTM, "asinh", scomplex_math_s_asinh, 1);
+  rb_define_singleton_method(cT, "asinh", scomplex_math_s_asinh, 1);
   /**
    * Calculate acosh(x).
    * @overload acosh(x)
@@ -1009,6 +1056,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of acosh(x).
    */
   rb_define_module_function(mTM, "acosh", scomplex_math_s_acosh, 1);
+  rb_define_singleton_method(cT, "acosh", scomplex_math_s_acosh, 1);
   /**
    * Calculate atanh(x).
    * @overload atanh(x)
@@ -1016,6 +1064,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of atanh(x).
    */
   rb_define_module_function(mTM, "atanh", scomplex_math_s_atanh, 1);
+  rb_define_singleton_method(cT, "atanh", scomplex_math_s_atanh, 1);
   /**
    * Calculate sinc(x).
    * @overload sinc(x)
@@ -1023,6 +1072,7 @@ void Init_numo_scomplex(void) {
    *   @return [Numo::SComplex] result of sinc(x).
    */
   rb_define_module_function(mTM, "sinc", scomplex_math_s_sinc, 1);
+  rb_define_singleton_method(cT, "sinc", scomplex_math_s_sinc, 1);
 
   //  how to do this?
   // rb_extend_object(cT, mTM);

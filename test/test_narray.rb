@@ -1028,6 +1028,19 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_shaped_assignment_allocates_storage_and_respects_freeze
+    index = Numo::Int32[[3, 1], [2, 0]]
+    [Numo::Int32, Numo::Bit, Numo::RObject].each do |dtype|
+      a = dtype.new(4)
+      a[index] = [[1, 0], [1, 0]]
+      assert_equal([0, 0, 1, 1], a.to_a)
+
+      a.freeze
+      assert_raises(FrozenError) { a[index] = 0 }
+      assert_equal([0, 0, 1, 1], a.to_a)
+    end
+  end
+
   def test_aset_with_an_index_array_of_two_dimensions
     index = Numo::Int32[[0, 1], [3, 4]]
     (TYPES + [Numo::RObject, Numo::Bit]).each do |dtype|
@@ -2865,13 +2878,21 @@ class NArrayTest < NArrayTestBase
     assert_equal(32, c[0...32].count_true)
   end
 
-  def test_store_binary_rejects_a_view_it_cannot_place
-    a = Numo::DFloat.new(1).seq
+  def test_store_binary_writes_indexed_reversed_and_bit_views
+    a = Numo::DFloat[0]
+    input = ([1.0].pack('d') * 99_999) + [2.0].pack('d')
+    assert_equal(800_000, a[[0] * 100_000].store_binary(input))
+    assert_equal([2.0], a.to_a)
 
-    assert_raises(StandardError) { a[[0] * 100_000].store_binary("\xAA".b * (100_000 * 8)) }
-    assert_raises(StandardError) { Numo::DFloat.new(4).seq.reverse.store_binary(([1.0] * 4).pack('d4')) }
-    assert_raises(StandardError) { Numo::DFloat.new(4).seq[[0, 2]].store_binary(([1.0] * 2).pack('d2')) }
-    assert_raises(StandardError) { Numo::Bit.new(64).fill(0)[8...40].store_binary("\xFF".b * 4) }
+    b = Numo::DFloat.new(4).seq
+    assert_equal(32, b.reverse.store_binary([4.0, 5.0, 6.0, 7.0].pack('d4')))
+    assert_equal([7.0, 6.0, 5.0, 4.0], b.to_a)
+    assert_equal(16, b[[0, 2]].store_binary([10.0, 20.0].pack('d2')))
+    assert_equal([10.0, 6.0, 20.0, 4.0], b.to_a)
+
+    bits = Numo::Bit.new(64).fill(0)
+    assert_equal(4, bits[8...40].store_binary("\xFF".b * 4))
+    assert_equal(([0] * 8) + ([1] * 32) + ([0] * 24), bits.to_a)
   end
 
   def test_store_binary_to_binary
@@ -3499,26 +3520,21 @@ class NArrayTest < NArrayTestBase
     assert_raises(RuntimeError) { a.to_a }
   end
 
-  def test_a_loop_keeps_the_string_an_array_shares_when_a_write_copies_it
+  def test_a_loop_over_frozen_binary_input_survives_a_write_and_gc
     script = <<~RUBY
       require "numo/narray"
-      def make(source)
-        string = [1.0, 2.0].pack("d*").freeze
-        source[:string] = string
-        Numo::DFloat.from_binary(string)
-      end
-      source = ObjectSpace::WeakMap.new
-      a = make(source)
-      alive = []
-      a.each_with_index do |_, i|
+      # from_binary copies the input, so the source String may be collected.
+      a = Numo::DFloat.from_binary([1.0, 2.0].pack("d*").freeze)
+      seen = []
+      a.each_with_index do |value, i|
+        seen << value
         next unless i.zero?
         a[0] = 9
         GC.start
-        alive << source.key?(:string)
       end
-      print [alive, a.to_a].inspect
+      print [seen, a.to_a].inspect
     RUBY
-    assert_equal('[[true], [9.0, 2.0]]', run_ruby_in_child(script))
+    assert_equal('[[1.0, 2.0], [9.0, 2.0]]', run_ruby_in_child(script))
   end
 
   def test_writes_and_a_larger_shape_let_go_of_the_string_an_array_shared

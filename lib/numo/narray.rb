@@ -4,6 +4,7 @@
 # directory from Ruby scripts, so use require to load them.
 require 'numo/narray/narray'
 require_relative 'narray/extra'
+require_relative 'narray/numpy'
 
 module Numo
   class NArray

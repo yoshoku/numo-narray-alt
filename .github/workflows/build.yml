@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ruby: ['3.3', '3.4', '4.0']
+        ruby: ['3.3', '3.4', '4.0', '4.1']
     steps:
       - uses: actions/checkout@v7
       - name: Set up Ruby ${{ matrix.ruby }}
@@ -45,9 +45,9 @@ jobs:
       - name: Tests
         run: rake test
 
-  build-c23:
+  build-cpp23:
     runs-on: ubuntu-latest
-    name: Ruby 4.0 (C23)
+    name: Ruby 4.0 (C++23)
     continue-on-error: true
     steps:
       - uses: actions/checkout@v7
@@ -65,7 +65,7 @@ jobs:
           ruby-version: 4.0
           bundler-cache: true
       - name: Build and test
-        run: bundle exec rake -- --with-cflags="-std=c23"
+        run: bundle exec rake -- --with-cxxflags="-std=c++23 -Werror"
 
   build-rocky:
     runs-on: ubuntu-latest
@@ -77,7 +77,7 @@ jobs:
         run: |
           dnf update -y
           dnf module -y enable ruby:3.3
-          dnf install -y gcc make git ruby-devel ruby
+          dnf install -y gcc gcc-c++ make git ruby-devel ruby
           dnf install --enablerepo=crb -y libyaml-devel
           bundle config silence_root_warning true
           bundle install
