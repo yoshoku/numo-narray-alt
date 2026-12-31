@@ -2976,6 +2976,47 @@ class NArrayTest < NArrayTestBase
     assert_in_delta(10.0, a[1], 1e-10)
   end
 
+  def test_range_that_excludes_its_only_value
+    [0...0, 0.0...0.0, (0...0).step(2), (0...0).step(-1), 1...1, 1e-320...1e-320].each do |range|
+      assert_empty(Numo::Int32[range].to_a, range)
+      assert_empty(Numo::DFloat[range].to_a, range)
+      assert_empty(Numo::Bit[range].to_a, range)
+      assert_equal([3, 4], Numo::Int32[3, range, 4].to_a, range)
+    end
+    assert_raises(ArgumentError) { Numo::Int32[(0...0).step(Float::NAN)] }
+    assert_equal([0], Numo::Int32[0..0].to_a)
+    assert_equal([0], Numo::Int32[0...1].to_a)
+  end
+
+  def test_empty_row_in_an_array_keeps_its_place
+    [*TYPES, Numo::Bit].each do |dtype|
+      {
+        [[], [1]] => [[0], [1]],
+        [[1], []] => [[1], [0]],
+        [[1, 1], [], [1]] => [[1, 1], [0, 0], [1, 0]],
+        [[], 1, [1]] => [[0], [1], [1]],
+        [[0...0], [1, 1]] => [[0, 0], [1, 1]],
+        [1...1, [1]] => [[0], [1]],
+        [[1, [], 1], [[1]]] => [[[1], [0], [1]], [[1], [0], [0]]],
+        [[], dtype[1, 1]] => [[0, 0], [1, 1]],
+        [[], dtype[[1], [1]]] => [[[0], [0]], [[1], [1]]],
+        [[[], []], [[1]]] => [[[0], [0]], [[1], [0]]],
+        [[[[[[], [1]]]]]] => [[[[[[0], [1]]]]]]
+      }.each do |rows, expected|
+        assert_equal(expected, dtype.cast(rows).to_a, "#{dtype}: #{rows}")
+        assert_equal(dtype.cast(rows).shape, Numo::NArray.array_shape(rows), "#{dtype}: #{rows}")
+      end
+    end
+  end
+
+  def test_empty_array_among_the_elements_of_a_row_takes_no_place
+    [Numo::DFloat, Numo::RObject, Numo::Bit].each do |dtype|
+      assert_equal([1, 1], dtype.cast([1, [], 1]).to_a, dtype)
+      assert_equal([[1, 1], [1, 0]], dtype.cast([[1, [], 1], [1]]).to_a, dtype)
+      assert_empty(dtype.cast([[], []]).to_a, dtype)
+    end
+  end
+
   def test_reshape_bang
     a = Numo::DFloat[1, 2, 3, 4, 5, 6]
     a.reshape!(2, 3)
