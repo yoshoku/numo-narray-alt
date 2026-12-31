@@ -3009,6 +3009,8 @@ class NArrayTest < NArrayTestBase
     last = Numo::DFloat[6].inplace
     assert_equal([2, 4, 6], Numo::DFloat.linspace(first, last, 3).to_a)
     assert_equal([4, 16, 64], Numo::DFloat.logspace(first, last, 3, 2).to_a)
+    assert_equal([[2], [4], [6]], Numo::RObject.linspace(first, last, 3).to_a.map(&:to_a))
+    assert_equal([[4], [16], [64]], Numo::RObject.logspace(first, last, 3, first).to_a.map(&:to_a))
     assert_equal([[2], [6]], [first.to_a, last.to_a])
     assert_raises(TypeError) { Numo::DFloat.linspace(Numo::DFloat[1, 2], Numo::DFloat[3, 4], 3) }
   end
@@ -3018,6 +3020,7 @@ class NArrayTest < NArrayTestBase
      [Numo::DFloat[1, 2], 3, Numo::DFloat]].each do |x1, x2, klass|
       assert_equal([klass] * 3, Numo::RObject.linspace(x1, x2, 3).to_a.map(&:class))
     end
+    assert_equal(Numo::DFloat[Float::INFINITY], Numo::RObject.linspace(0, Numo::DFloat[Float::INFINITY], 3)[-1])
     assert_equal(2, Numo::RObject.logspace(0, 1, 50, 2)[-1])
     assert_equal([1, Float::INFINITY, Float::INFINITY], Numo::RObject.logspace(0, (2**53) + 1, 3, 2).to_a)
     assert_equal(Time.at(1), Numo::RObject.linspace(Time.at(0), Time.at(1), 50)[-1])
