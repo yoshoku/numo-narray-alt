@@ -1211,7 +1211,7 @@ void Init_numo_sfloat(void) {
   /**
    * sort of self.
    * @overload sort(axis:nil, nan:false)
-   *   @param [Boolean] nan  NaN is placed after all numbers whether this is true or false.
+   *   @param [Boolean] nan  Kept for compatibility. NaN always comes after all numbers.
    *   @param [Numeric,Array,Range] axis  Performs sort along the axis.
    *   @return [Numo::SFloat] returns result of sort.
    * @example
@@ -1221,7 +1221,7 @@ void Init_numo_sfloat(void) {
   /**
    * sort_index. Returns an index array of sort result.
    * @overload sort_index(axis:nil, nan:false)
-   *   @param [Boolean] nan  NaN is placed after all numbers whether this is true or false.
+   *   @param [Boolean] nan  Kept for compatibility. NaN always comes after all numbers.
    *   @param [Numeric,Array,Range] axis  Performs sort_index along the axis.
    *   @return [Integer,Numo::Int] returns result index of sort_index.
    * @example
