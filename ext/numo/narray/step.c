@@ -209,7 +209,7 @@ void nary_step_sequence(VALUE obj, size_t* plen, double* pbeg, double* pstep) {
       err = (fabs(dbeg) + fabs(dend) + fabs(dend - dbeg)) / fabs(dstep) * DBL_EPSILON;
       if (err > 0.5) err = 0.5;
       dsize = (dend - dbeg) / dstep;
-      if (EXCL(obj))
+      if (x.exclude_end)
         dsize -= err;
       else
         dsize += err;
@@ -218,6 +218,8 @@ void nary_step_sequence(VALUE obj, size_t* plen, double* pbeg, double* pstep) {
       if (isinf(dsize) || isnan(dsize)) {
         rb_raise(rb_eArgError, "not finite size");
       }
+      // err is 0 for 0...0, so it does not take the first element away as in 1...1.
+      if (x.exclude_end && dbeg == dend) dsize = 0;
       size = dsize;
     } else {
       rb_raise(rb_eArgError, "cannot determine length argument");
