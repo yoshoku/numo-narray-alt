@@ -554,11 +554,17 @@ static VALUE na_s_points(VALUE klass, ID seq, VALUE vx1, VALUE vx2, VALUE vsize,
   obj = rb_class_new_instance(1, &vsize, klass);
   rb_funcallv(obj, seq, nargs, args);
 
-  // x1 + step * (n - 1) rounds, so store x2 itself. An RObject keeps the computed point,
-  // since x2 can be of another class than the other points.
-  if (n > 1 && !is_robject) {
+  // x1 + step * (n - 1) rounds, so store x2 itself.
+  if (n > 1) {
     args[0] = vx2;
-    args[1] = INT2FIX(0);
+    if (is_robject) {
+      // Adding the zero of the step gives x2 the class of the other points. Keep the
+      // computed point if this changes x2. The zero of an infinite step is NaN.
+      args[1] = rb_funcall(args[1], '-', 1, args[1]);
+      if (!RTEST(rb_equal(rb_funcall(vx2, '+', 1, args[1]), vx2))) return obj;
+    } else {
+      args[1] = INT2FIX(0);
+    }
     last = rb_funcall(obj, id_bracket, 1, rb_range_new(INT2FIX(-1), INT2FIX(-1), 0));
     rb_funcallv(last, seq, nargs, args);
   }
