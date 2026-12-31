@@ -9,7 +9,8 @@
 
 // mdai: Multi-Dimensional Array Investigation
 typedef struct {
-  size_t shape;
+  size_t shape;  // elements, without the empty arrays
+  size_t places; // elements, with the empty arrays
   VALUE val;
 } na_mdai_item_t;
 
@@ -123,6 +124,7 @@ static na_mdai_t* na_mdai_alloc(VALUE ary) {
   mdai->item = ALLOC_N(na_mdai_item_t, n);
   for (i = 0; i < n; i++) {
     mdai->item[i].shape = 0;
+    mdai->item[i].places = 0;
     mdai->item[i].val = Qnil;
   }
   mdai->item[0].val = ary;
@@ -141,6 +143,7 @@ static void na_mdai_realloc(na_mdai_t* mdai, int n_extra) {
   REALLOC_N(mdai->item, na_mdai_item_t, n);
   for (; i < n; i++) {
     mdai->item[i].shape = 0;
+    mdai->item[i].places = 0;
     mdai->item[i].val = Qnil;
   }
 }
@@ -208,6 +211,9 @@ static int na_mdai_investigate(na_mdai_t* mdai, int ndim) {
     }
   }
 
+  if (mdai->item[ndim - 1].places < (size_t)RARRAY_LEN(val)) {
+    mdai->item[ndim - 1].places = RARRAY_LEN(val);
+  }
   if (len == 0) return 1; /* this array is empty */
   if (mdai->item[ndim - 1].shape < len) {
     mdai->item[ndim - 1].shape = len;
@@ -222,10 +228,15 @@ static inline int na_mdai_ndim(na_mdai_t* mdai) {
   return i;
 }
 
+// A store writes each row at its index in the Array, so an empty row needs a place too.
+// On the last axis, a store skips an empty array.
 static inline void na_mdai_shape(na_mdai_t* mdai, int ndim, size_t* shape) {
   int i;
   for (i = 0; i < ndim; i++) {
     shape[i] = mdai->item[i].shape;
+    if (i < ndim - 1 && shape[i] < mdai->item[i].places) {
+      shape[i] = mdai->item[i].places;
+    }
   }
 }
 
