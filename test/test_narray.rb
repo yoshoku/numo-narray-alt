@@ -2988,7 +2988,7 @@ class NArrayTest < NArrayTestBase
 
   def test_linspace_and_logspace_end_on_the_end_value
     ends = [[0, 1], [0, 100], [100, 3]]
-    (TYPES - [Numo::RObject]).product([2, 3, 12, 50, 98, 99, 162]) do |dtype, n|
+    TYPES.product([2, 3, 12, 50, 98, 99, 162]) do |dtype, n|
       ends.each do |x1, x2|
         a = dtype.linspace(x1, x2, n)
         assert_equal([n, x1, x2], [a.size, a[0], a[-1]], "#{dtype}.linspace(#{x1}, #{x2}, #{n})")
@@ -2999,6 +2999,8 @@ class NArrayTest < NArrayTestBase
     assert_equal(2, Numo::SFloat.logspace(0, 1, 50, 2)[-1])
     assert_equal([0, 0.5, 1], Numo::DFloat.linspace(0, 1, 3.7).to_a)
     assert_equal(Numo::SFloat[3e38][0], Numo::SFloat.linspace(-3e38, 3e38, 2)[-1])
+    assert_in_delta(1e308, Numo::DFloat.linspace(-1e308, 1e308, 2)[-1])
+    assert_equal(Float::INFINITY, Numo::RObject.linspace(0, Float::INFINITY, 3)[-1])
   end
 
   def test_linspace_and_logspace_between_one_element_arrays
@@ -3016,6 +3018,9 @@ class NArrayTest < NArrayTestBase
      [Numo::DFloat[1, 2], 3, Numo::DFloat]].each do |x1, x2, klass|
       assert_equal([klass] * 3, Numo::RObject.linspace(x1, x2, 3).to_a.map(&:class))
     end
+    assert_equal(2, Numo::RObject.logspace(0, 1, 50, 2)[-1])
+    assert_equal([1, Float::INFINITY, Float::INFINITY], Numo::RObject.logspace(0, (2**53) + 1, 3, 2).to_a)
+    assert_equal(Time.at(1), Numo::RObject.linspace(Time.at(0), Time.at(1), 50)[-1])
   end
 
   def test_reshape_bang
