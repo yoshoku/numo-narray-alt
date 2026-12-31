@@ -2367,6 +2367,46 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_sort_places_nan_last
+    nan = Float::NAN
+    rng = Random.new(42)
+    lengths = [5, 8, 50]
+    [Numo::DFloat, Numo::SFloat].each do |dtype|
+      lengths.each do |len|
+        20.times do
+          numbers = Array.new(len - 2) { rng.rand(-100..100) }
+          a = dtype[*(numbers + [nan, nan]).shuffle(random: rng)]
+
+          assert_nan_last(numbers.sort, a.sort)
+          assert_nan_last(numbers.sort, a.sort(nan: true))
+          [a.sort_index, a.sort_index(nan: true)].each do |idx|
+            assert_nan_last(numbers.sort, a[idx])
+            assert_equal((0...len).to_a, idx.to_a.sort)
+          end
+        end
+      end
+
+      a = dtype[[3, nan, 1], [nan, 2, nan]]
+      sorted = a.sort(axis: 1, nan: true)
+      assert_nan_last([1, 3], sorted[0, true])
+      assert_nan_last([2], sorted[1, true])
+      idx = a.sort_index(axis: 1, nan: true)
+      assert_equal([2, 0, 1], idx[0, true].to_a)
+      assert_equal(4, idx[1, 0])
+      assert_equal([3, 5], idx[1, 1..].to_a.sort)
+
+      sorted = dtype[[nan, 6], [3, nan], [1, 5]].sort(axis: 0, nan: true)
+      assert_nan_last([1, 3], sorted[true, 0])
+      assert_nan_last([5, 6], sorted[true, 1])
+    end
+  end
+
+  def assert_nan_last(numbers, actual)
+    assert_equal(numbers, actual[0...numbers.size].to_a)
+    assert_predicate(actual[numbers.size..].isnan, :all?)
+  end
+  private :assert_nan_last
+
   def test_median
     rng = Random.new(42)
     arr = Array.new(101) { rng.rand(-1.0..1.0) }
@@ -2395,10 +2435,34 @@ class NArrayTest < NArrayTestBase
       assert_in_delta(3.0, dtype[nan, 5, 1].median)
       assert_in_delta(1.0, dtype[nan, 1].median)
       assert_predicate(dtype[nan, nan].median, :nan?)
-      assert_in_delta(1.5, dtype[1, 2, nan].median(nan: true))
 
       m = dtype[[nan, 1, 2], [4, nan, nan], [3, 1, 2]].median(axis: 1)
       assert_equal([1.5, 4.0, 2.0], m.to_a)
+    end
+  end
+
+  def test_median_propagates_nan
+    nan = Float::NAN
+    [Numo::DFloat, Numo::SFloat].each do |dtype|
+      (1..12).each do |len|
+        len.times do |pos|
+          arr = (1..len).to_a.reverse
+          arr[pos] = nan
+
+          assert_predicate(dtype[*arr].median(nan: true), :nan?, "#{dtype} len=#{len} pos=#{pos}")
+        end
+      end
+
+      assert_in_delta(3.0, dtype[5, 1, 3].median(nan: true))
+      assert_in_delta(2.5, dtype[4, 1, 3, 2].median(nan: true))
+
+      a = dtype[[nan, 1, 2], [4, 6, 5], [3, 1, nan]]
+      m = a.median(axis: 1, nan: true)
+      assert_equal([true, false, true], m.to_a.map(&:nan?))
+      assert_in_delta(5.0, m[1])
+      m = a.median(axis: 0, nan: true)
+      assert_equal([true, false, true], m.to_a.map(&:nan?))
+      assert_in_delta(1.0, m[1])
     end
   end
 

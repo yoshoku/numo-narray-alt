@@ -111,7 +111,8 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
 #define DEF_TYPED_QSORT_FUNC(tDType, fQsort, fCmp, fCmpGt)                                     \
   static void tDType##_##fQsort(void* a, size_t n, ssize_t es) {                               \
     char *pa, *pb, *pc, *pd, *pl, *pm, *pn;                                                    \
-    int d, r, swaptype, presorted;                                                             \
+    ssize_t d, len;                                                                            \
+    int r, swaptype, presorted;                                                                \
                                                                                                \
   loop:                                                                                        \
     SWAPINIT(a, es);                                                                           \
@@ -133,7 +134,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
       pl = (char*)a;                                                                           \
       pn = (char*)a + (n - 1) * es;                                                            \
       if (n > 40) {                                                                            \
-        d = (int)((n / 8) * es);                                                               \
+        d = (n / 8) * es;                                                                      \
         pl = med3(pl, pl + d, pl + 2 * d, fCmpGt);                                             \
         pm = med3(pm - d, pm, pm + d, fCmpGt);                                                 \
         pn = med3(pn - 2 * d, pn - d, pn, fCmpGt);                                             \
@@ -161,14 +162,14 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
       swap(pb, pc);                                                                            \
     }                                                                                          \
     pn = (char*)a + n * es;                                                                    \
-    r = (int)Min(pa - (char*)a, pb - pa);                                                      \
-    vecswap(static_cast<char*>(a), pb - r, r);                                                 \
-    r = (int)Min(pd - pc, pn - pd - es);                                                       \
-    vecswap(pb, pn - r, r);                                                                    \
-    if ((r = (int)(pb - pa)) > es) tDType##_##fQsort(a, r / es, es);                           \
-    if ((r = (int)(pd - pc)) > es) {                                                           \
-      a = pn - r;                                                                              \
-      n = r / es;                                                                              \
+    len = Min(pa - (char*)a, pb - pa);                                                         \
+    vecswap(static_cast<char*>(a), pb - len, len);                                             \
+    len = Min(pd - pc, pn - pd - es);                                                          \
+    vecswap(pb, pn - len, len);                                                                \
+    if ((len = pb - pa) > es) tDType##_##fQsort(a, len / es, es);                              \
+    if ((len = pd - pc) > es) {                                                                \
+      a = pn - len;                                                                            \
+      n = len / es;                                                                            \
       goto loop;                                                                               \
     }                                                                                          \
   }
@@ -197,17 +198,6 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
   }
 
 #define DEF_NARRAY_FLT_SORT_METHOD_FUNC(tDType)                                                \
-  DEF_TYPED_QSORT_FUNC(tDType, qsort_prnan, cmp_prnan, cmpgt_prnan)                            \
-                                                                                               \
-  static void iter_##tDType##_sort_prnan(na_loop_t* const lp) {                                \
-    size_t n;                                                                                  \
-    char* ptr;                                                                                 \
-    ssize_t step;                                                                              \
-    INIT_COUNTER(lp, n);                                                                       \
-    INIT_PTR(lp, 0, ptr, step);                                                                \
-    tDType##_qsort_prnan(ptr, n, step);                                                        \
-  }                                                                                            \
-                                                                                               \
   DEF_TYPED_QSORT_FUNC(tDType, qsort_ignan, cmp_ignan, cmpgt_ignan)                            \
                                                                                                \
   static void iter_##tDType##_sort_ignan(na_loop_t* const lp) {                                \
@@ -227,8 +217,7 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
     ndfunc_t ndf = {                                                                           \
       iter_##tDType##_sort_ignan, NDF_HAS_LOOP | NDF_FLAT_REDUCE, 2, 0, ain, 0                 \
     };                                                                                         \
-    VALUE reduce =                                                                             \
-      na_reduce_dimension(argc, argv, 1, &self, &ndf, iter_##tDType##_sort_prnan);             \
+    VALUE reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, 0);                         \
     na_ndloop(&ndf, 2, self, reduce);                                                          \
     return self;                                                                               \
   }
@@ -388,66 +377,6 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
     }                                                                                          \
   }                                                                                            \
                                                                                                \
-  DEF_TYPED_QSORT_FUNC(tDType, index_qsort_prnan, cmp_prnan, cmpgt_prnan)                      \
-                                                                                               \
-  static void tDType##_index64_qsort_prnan(na_loop_t* const lp) {                              \
-    size_t n;                                                                                  \
-    char* d_ptr;                                                                               \
-    char* i_ptr;                                                                               \
-    char* o_ptr;                                                                               \
-    ssize_t d_step;                                                                            \
-    ssize_t i_step;                                                                            \
-    ssize_t o_step;                                                                            \
-    INIT_COUNTER(lp, n);                                                                       \
-    INIT_PTR(lp, 0, d_ptr, d_step);                                                            \
-    INIT_PTR(lp, 1, i_ptr, i_step);                                                            \
-    INIT_PTR(lp, 2, o_ptr, o_step);                                                            \
-    if (n == 1) {                                                                              \
-      *(int64_t*)o_ptr = *(int64_t*)(i_ptr);                                                   \
-      return;                                                                                  \
-    }                                                                                          \
-    char** ptr = (char**)(lp->opt_ptr);                                                        \
-    for (size_t i = 0; i < n; i++) {                                                           \
-      ptr[i] = d_ptr + d_step * i;                                                             \
-    }                                                                                          \
-    tDType##_index_qsort_prnan(ptr, n, sizeof(tDType*));                                       \
-    size_t idx;                                                                                \
-    for (size_t i = 0; i < n; i++) {                                                           \
-      idx = (ptr[i] - d_ptr) / d_step;                                                         \
-      *(int64_t*)o_ptr = *(int64_t*)(i_ptr + i_step * idx);                                    \
-      o_ptr += o_step;                                                                         \
-    }                                                                                          \
-  }                                                                                            \
-                                                                                               \
-  static void tDType##_index32_qsort_prnan(na_loop_t* const lp) {                              \
-    size_t n;                                                                                  \
-    char* d_ptr;                                                                               \
-    char* i_ptr;                                                                               \
-    char* o_ptr;                                                                               \
-    ssize_t d_step;                                                                            \
-    ssize_t i_step;                                                                            \
-    ssize_t o_step;                                                                            \
-    INIT_COUNTER(lp, n);                                                                       \
-    INIT_PTR(lp, 0, d_ptr, d_step);                                                            \
-    INIT_PTR(lp, 1, i_ptr, i_step);                                                            \
-    INIT_PTR(lp, 2, o_ptr, o_step);                                                            \
-    if (n == 1) {                                                                              \
-      *(int32_t*)o_ptr = *(int32_t*)(i_ptr);                                                   \
-      return;                                                                                  \
-    }                                                                                          \
-    char** ptr = (char**)(lp->opt_ptr);                                                        \
-    for (size_t i = 0; i < n; i++) {                                                           \
-      ptr[i] = d_ptr + d_step * i;                                                             \
-    }                                                                                          \
-    tDType##_index_qsort_prnan(ptr, n, sizeof(tDType*));                                       \
-    size_t idx;                                                                                \
-    for (size_t i = 0; i < n; i++) {                                                           \
-      idx = (ptr[i] - d_ptr) / d_step;                                                         \
-      *(int32_t*)o_ptr = *(int32_t*)(i_ptr + i_step * idx);                                    \
-      o_ptr += o_step;                                                                         \
-    }                                                                                          \
-  }                                                                                            \
-                                                                                               \
   static VALUE tDType##_sort_index(int argc, VALUE* argv, VALUE self) {                        \
     narray_t* na;                                                                              \
     GetNArray(self, na);                                                                       \
@@ -464,13 +393,13 @@ static inline void swapfunc(char* a, char* b, size_t n, int swaptype) {
       aout[0].type = numo_cInt64;                                                              \
       idx = nary_new(numo_cInt64, na->ndim, na->shape);                                        \
       ndf.func = tDType##_index64_qsort_ignan;                                                 \
-      reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, tDType##_index64_qsort_prnan);  \
+      reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, 0);                             \
     } else {                                                                                   \
       ain[1].type = numo_cInt32;                                                               \
       aout[0].type = numo_cInt32;                                                              \
       idx = nary_new(numo_cInt32, na->ndim, na->shape);                                        \
       ndf.func = tDType##_index32_qsort_ignan;                                                 \
-      reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, tDType##_index32_qsort_prnan);  \
+      reduce = na_reduce_dimension(argc, argv, 1, &self, &ndf, 0);                             \
     }                                                                                          \
     rb_funcall(idx, rb_intern("seq"), 0);                                                      \
     size_t size = na->size * sizeof(void*);                                                    \
