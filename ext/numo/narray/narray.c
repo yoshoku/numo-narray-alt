@@ -522,26 +522,24 @@ static VALUE na_s_ones(int argc, VALUE* argv, VALUE klass) {
 }
 
 // The width of two arrays would wrap in a small integer type, and would be written into
-// an array marked inplace.
-static VALUE na_one_element_to_num(VALUE v) {
-  if (IsNArray(v) && RNARRAY_SIZE(v) == 1) {
-    return rb_funcall(v, id_bracket, 1, INT2FIX(0));
-  }
-  return v;
+// an array marked inplace. An RObject can hold arrays, so only drop the mark there.
+static VALUE na_points_arg(VALUE v, bool is_robject) {
+  if (!IsNArray(v)) return v;
+  if (is_robject || RNARRAY_SIZE(v) != 1) return na_make_view(v);
+  return rb_funcall(v, id_bracket, 1, INT2FIX(0));
 }
 
 // Fills a new array by the method seq, which is id_seq, or id_logseq with vbase.
 static VALUE na_s_points(VALUE klass, ID seq, VALUE vx1, VALUE vx2, VALUE vsize, VALUE vbase) {
   VALUE obj, last, width;
-  VALUE args[3] = { Qnil, Qnil, vbase };
+  VALUE args[3];
   int nargs = seq == id_logseq ? 3 : 2;
   ssize_t n = NUM2SSIZET(vsize);
   bool is_robject = RTEST(rb_class_inherited_p(klass, numo_cRObject));
 
-  if (!is_robject) {
-    vx1 = na_one_element_to_num(vx1);
-    vx2 = na_one_element_to_num(vx2);
-  }
+  vx1 = na_points_arg(vx1, is_robject);
+  vx2 = na_points_arg(vx2, is_robject);
+  args[2] = na_points_arg(vbase, is_robject);
   width = rb_funcall(vx2, '-', 1, vx1);
   args[0] = vx1;
   if (n == 1) {
