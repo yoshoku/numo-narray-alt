@@ -521,6 +521,54 @@ static VALUE na_s_ones(int argc, VALUE* argv, VALUE klass) {
   return rb_funcall(obj, id_fill, 1, INT2FIX(1));
 }
 
+// The width of two arrays would wrap in a small integer type, and would be written into
+// an array marked inplace. An RObject can hold arrays, so only drop the mark there.
+static VALUE na_points_arg(VALUE v, bool is_robject) {
+  if (!IsNArray(v)) return v;
+  if (is_robject || RNARRAY_SIZE(v) != 1) return na_make_view(v);
+  return rb_funcall(v, id_bracket, 1, INT2FIX(0));
+}
+
+// Fills a new array by the method seq, which is id_seq, or id_logseq with vbase.
+static VALUE na_s_points(VALUE klass, ID seq, VALUE vx1, VALUE vx2, VALUE vsize, VALUE vbase) {
+  VALUE obj, last, width;
+  VALUE args[3];
+  int nargs = seq == id_logseq ? 3 : 2;
+  ssize_t n = NUM2SSIZET(vsize);
+  bool is_robject = RTEST(rb_class_inherited_p(klass, numo_cRObject));
+
+  vx1 = na_points_arg(vx1, is_robject);
+  vx2 = na_points_arg(vx2, is_robject);
+  args[2] = na_points_arg(vbase, is_robject);
+  width = rb_funcall(vx2, '-', 1, vx1);
+  args[0] = vx1;
+  if (n == 1) {
+    args[1] = rb_funcall(width, '*', 1, DBL2NUM(0));
+  } else {
+    args[1] = rb_funcall(width, '/', 1, DBL2NUM((double)n - 1));
+  }
+
+  vsize = SSIZET2NUM(n);
+  obj = rb_class_new_instance(1, &vsize, klass);
+  rb_funcallv(obj, seq, nargs, args);
+
+  // x1 + step * (n - 1) rounds, so store x2 itself.
+  if (n > 1) {
+    args[0] = vx2;
+    if (is_robject) {
+      // Adding the zero of the step gives x2 the class of the other points. Keep the
+      // computed point if this changes x2. The zero of an infinite step is NaN.
+      args[1] = rb_funcall(args[1], '-', 1, args[1]);
+      if (!RTEST(rb_equal(rb_funcall(vx2, '+', 1, args[1]), vx2))) return obj;
+    } else {
+      args[1] = INT2FIX(0);
+    }
+    last = rb_funcall(obj, id_bracket, 1, rb_range_new(INT2FIX(-1), INT2FIX(-1), 0));
+    rb_funcallv(last, seq, nargs, args);
+  }
+  return obj;
+}
+
 /*
   Returns an array of N linearly spaced points between x1 and x2.
   This singleton method is valid not for NArray class itself
@@ -538,23 +586,12 @@ static VALUE na_s_ones(int argc, VALUE* argv, VALUE klass) {
     # [-5, -3.33333, -1.66667, 0, 1.66667, 3.33333, 5]
  */
 static VALUE na_s_linspace(int argc, VALUE* argv, VALUE klass) {
-  VALUE obj, vx1, vx2, vstep, vsize;
-  double n;
-  int narg;
+  VALUE vx1, vx2, vsize;
 
-  narg = rb_scan_args(argc, argv, "21", &vx1, &vx2, &vsize);
-  if (narg == 3) {
-    n = NUM2DBL(vsize);
-  } else {
-    n = 100;
+  if (rb_scan_args(argc, argv, "21", &vx1, &vx2, &vsize) < 3) {
     vsize = INT2FIX(100);
   }
-
-  obj = rb_funcall(vx2, '-', 1, vx1);
-  vstep = rb_funcall(obj, '/', 1, DBL2NUM(n - 1));
-
-  obj = rb_class_new_instance(1, &vsize, klass);
-  return rb_funcall(obj, id_seq, 2, vx1, vstep);
+  return na_s_points(klass, id_seq, vx1, vx2, vsize, Qnil);
 }
 
 /*
@@ -579,25 +616,16 @@ static VALUE na_s_linspace(int argc, VALUE* argv, VALUE klass) {
     # [1+4.44659e-323i, 0.707107+0.707107i, 6.12323e-17+1i, -0.707107+0.707107i, ...]
  */
 static VALUE na_s_logspace(int argc, VALUE* argv, VALUE klass) {
-  VALUE obj, vx1, vx2, vstep, vsize, vbase;
-  double n;
+  VALUE vx1, vx2, vsize, vbase;
 
   rb_scan_args(argc, argv, "22", &vx1, &vx2, &vsize, &vbase);
   if (vsize == Qnil) {
     vsize = INT2FIX(50);
-    n = 50;
-  } else {
-    n = NUM2DBL(vsize);
   }
   if (vbase == Qnil) {
     vbase = DBL2NUM(10);
   }
-
-  obj = rb_funcall(vx2, '-', 1, vx1);
-  vstep = rb_funcall(obj, '/', 1, DBL2NUM(n - 1));
-
-  obj = rb_class_new_instance(1, &vsize, klass);
-  return rb_funcall(obj, id_logseq, 3, vx1, vstep, vbase);
+  return na_s_points(klass, id_logseq, vx1, vx2, vsize, vbase);
 }
 
 /*

@@ -2976,6 +2976,56 @@ class NArrayTest < NArrayTestBase
     assert_in_delta(10.0, a[1], 1e-10)
   end
 
+  def test_linspace_and_logspace_of_one_point
+    TYPES.each do |dtype|
+      assert_equal([3], dtype.linspace(3, 5, 1).to_a, dtype)
+      assert_empty(dtype.linspace(3, 5, 0).to_a, dtype)
+    end
+    assert_equal([1000], Numo::DFloat.logspace(3, 5, 1).to_a)
+    assert_equal([8], Numo::SFloat.logspace(3, 5, 1, 2).to_a)
+    assert_raises(RangeError) { Numo::DFloat.linspace(3, 5i, 1) }
+  end
+
+  def test_linspace_and_logspace_end_on_the_end_value
+    ends = [[0, 1], [0, 100], [100, 3]]
+    TYPES.product([2, 3, 12, 50, 98, 99, 162]) do |dtype, n|
+      ends.each do |x1, x2|
+        a = dtype.linspace(x1, x2, n)
+        assert_equal([n, x1, x2], [a.size, a[0], a[-1]], "#{dtype}.linspace(#{x1}, #{x2}, #{n})")
+      end
+    end
+    assert_equal(1, Numo::DFloat.linspace(0, 1, 50)[-1])
+    assert_equal(10, Numo::DFloat.logspace(0, 1)[-1])
+    assert_equal(2, Numo::SFloat.logspace(0, 1, 50, 2)[-1])
+    assert_equal([0, 0.5, 1], Numo::DFloat.linspace(0, 1, 3.7).to_a)
+    assert_equal(Numo::SFloat[3e38][0], Numo::SFloat.linspace(-3e38, 3e38, 2)[-1])
+    assert_in_delta(1e308, Numo::DFloat.linspace(-1e308, 1e308, 2)[-1])
+    assert_equal(Float::INFINITY, Numo::RObject.linspace(0, Float::INFINITY, 3)[-1])
+  end
+
+  def test_linspace_and_logspace_between_one_element_arrays
+    assert_equal([-100, 0, 100], Numo::DFloat.linspace(Numo::Int8[-100], Numo::Int8[100], 3).to_a)
+    first = Numo::DFloat[2].inplace
+    last = Numo::DFloat[6].inplace
+    assert_equal([2, 4, 6], Numo::DFloat.linspace(first, last, 3).to_a)
+    assert_equal([4, 16, 64], Numo::DFloat.logspace(first, last, 3, 2).to_a)
+    assert_equal([[2], [4], [6]], Numo::RObject.linspace(first, last, 3).to_a.map(&:to_a))
+    assert_equal([[4], [16], [64]], Numo::RObject.logspace(first, last, 3, first).to_a.map(&:to_a))
+    assert_equal([[2], [6]], [first.to_a, last.to_a])
+    assert_raises(TypeError) { Numo::DFloat.linspace(Numo::DFloat[1, 2], Numo::DFloat[3, 4], 3) }
+  end
+
+  def test_linspace_of_robject_keeps_the_class_of_its_points
+    [[0, 1, Float], [0, (2**53) + 1, Float], [Float::NAN, 1, Float], [Numo::DFloat[1], Numo::DFloat[3], Numo::DFloat],
+     [Numo::DFloat[1, 2], 3, Numo::DFloat]].each do |x1, x2, klass|
+      assert_equal([klass] * 3, Numo::RObject.linspace(x1, x2, 3).to_a.map(&:class))
+    end
+    assert_equal(Numo::DFloat[Float::INFINITY], Numo::RObject.linspace(0, Numo::DFloat[Float::INFINITY], 3)[-1])
+    assert_equal(2, Numo::RObject.logspace(0, 1, 50, 2)[-1])
+    assert_equal([1, Float::INFINITY, Float::INFINITY], Numo::RObject.logspace(0, (2**53) + 1, 3, 2).to_a)
+    assert_equal(Time.at(1), Numo::RObject.linspace(Time.at(0), Time.at(1), 50)[-1])
+  end
+
   def test_reshape_bang
     a = Numo::DFloat[1, 2, 3, 4, 5, 6]
     a.reshape!(2, 3)
