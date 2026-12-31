@@ -3003,8 +3003,9 @@ class NArrayTest < NArrayTestBase
         [[[], []], [[1]]] => [[[0], [0]], [[1], [0]]],
         [[[[[[], [1]]]]]] => [[[[[[0], [1]]]]]]
       }.each do |rows, expected|
-        assert_equal(expected, dtype.cast(rows).to_a, "#{dtype}: #{rows}")
-        assert_equal(dtype.cast(rows).shape, Numo::NArray.array_shape(rows), "#{dtype}: #{rows}")
+        a = dtype.cast(rows)
+        assert_equal(expected, a.to_a, "#{dtype}: #{rows}")
+        assert_equal(a.shape, Numo::NArray.array_shape(rows), "#{dtype}: #{rows}")
       end
     end
   end
@@ -3012,8 +3013,16 @@ class NArrayTest < NArrayTestBase
   def test_empty_array_among_the_elements_of_a_row_takes_no_place
     [Numo::DFloat, Numo::RObject, Numo::Bit].each do |dtype|
       assert_equal([1, 1], dtype.cast([1, [], 1]).to_a, dtype)
+      assert_equal([1, 1], dtype.cast([[], 1, 1]).to_a, dtype)
       assert_equal([[1, 1], [1, 0]], dtype.cast([[1, [], 1], [1]]).to_a, dtype)
-      assert_empty(dtype.cast([[], []]).to_a, dtype)
+    end
+  end
+
+  def test_array_whose_rows_are_all_empty_has_no_rows
+    [[[], []], [[0...0]], [[[]], [[]]]].each do |rows|
+      [Numo::DFloat, Numo::RObject, Numo::Bit].each do |dtype|
+        assert_equal([0], dtype.cast(rows).shape, "#{dtype}: #{rows}")
+      end
     end
   end
 
