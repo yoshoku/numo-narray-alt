@@ -218,7 +218,8 @@ void nary_step_sequence(VALUE obj, size_t* plen, double* pbeg, double* pstep) {
       if (isinf(dsize) || isnan(dsize)) {
         rb_raise(rb_eArgError, "not finite size");
       }
-      // err is 0 for 0...0, so it does not take the first element away as in 1...1.
+      // An exclusive range is empty if its ends are the same double. err does not ensure
+      // this for 0...0, where it is 0.
       if (x.exclude_end && dbeg == dend) dsize = 0;
       size = dsize;
     } else {
