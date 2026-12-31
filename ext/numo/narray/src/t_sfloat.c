@@ -1211,7 +1211,7 @@ void Init_numo_sfloat(void) {
   /**
    * sort of self.
    * @overload sort(axis:nil, nan:false)
-   *   @param [Boolean] nan  If true, propagete NaN. If false, ignore NaN.
+   *   @param [Boolean] nan  Kept for compatibility. NaN always comes after all numbers.
    *   @param [Numeric,Array,Range] axis  Performs sort along the axis.
    *   @return [Numo::SFloat] returns result of sort.
    * @example
@@ -1221,7 +1221,7 @@ void Init_numo_sfloat(void) {
   /**
    * sort_index. Returns an index array of sort result.
    * @overload sort_index(axis:nil, nan:false)
-   *   @param [Boolean] nan  If true, propagete NaN. If false, ignore NaN.
+   *   @param [Boolean] nan  Kept for compatibility. NaN always comes after all numbers.
    *   @param [Numeric,Array,Range] axis  Performs sort_index along the axis.
    *   @return [Integer,Numo::Int] returns result index of sort_index.
    * @example
@@ -1231,7 +1231,7 @@ void Init_numo_sfloat(void) {
   /**
    * median of self.
    * @overload median(axis:nil, keepdims:false, nan:false)
-   *   @param [Boolean] nan (keyword) If true, propagete NaN. If false, ignore NaN.
+   *   @param [Boolean] nan (keyword) If true, propagate NaN. If false, ignore NaN.
    *   @param [Numeric,Array,Range] axis  Finds median along the axis.
    *   @param [Boolean] keepdims  If true, the reduced axes are left
    *     in the result array as dimensions with size one.

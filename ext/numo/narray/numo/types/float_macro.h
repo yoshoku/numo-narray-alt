@@ -74,9 +74,6 @@ extern double pow(double, double);
 
 #define m_sprintf(s, x) sprintf(s, "%g", x)
 
-#define cmp_prnan(a, b)                                                                        \
-  ((qsort_cast(a) == qsort_cast(b)) ? 0 : (qsort_cast(a) > qsort_cast(b)) ? 1 : -1)
-
 #define cmp_ignan(a, b)                                                                        \
   (m_isnan(qsort_cast(a))                                                                      \
      ? (m_isnan(qsort_cast(b)) ? 0 : 1)                                                        \
@@ -84,8 +81,6 @@ extern double pow(double, double);
                                : ((qsort_cast(a) == qsort_cast(b))  ? 0                        \
                                   : (qsort_cast(a) > qsort_cast(b)) ? 1                        \
                                                                     : -1)))
-
-#define cmpgt_prnan(a, b) (qsort_cast(a) > qsort_cast(b))
 
 #define cmpgt_ignan(a, b)                                                                      \
   ((m_isnan(qsort_cast(a)) && !m_isnan(qsort_cast(b))) || (qsort_cast(a) > qsort_cast(b)))
