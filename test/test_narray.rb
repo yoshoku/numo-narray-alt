@@ -2594,6 +2594,38 @@ class NArrayTest < NArrayTestBase
     assert_raises(NoMemoryError) { view.argmax }
   end
 
+  def test_a_loop_refuses_a_buffer_it_cannot_allocate
+    repeat = ->(dtype, sizes) { dtype.new(1, 1, 1, 1).fill(0)[*sizes.map { |n| Numo::Int32.zeros(n) }] }
+    sizes = [4096] * 4
+    [Numo::DFloat, Numo::Int8, Numo::RObject].each do |dtype|
+      assert_raises(NoMemoryError, dtype.to_s) { repeat[dtype, sizes].argmax }
+    end
+
+    # 2**61 elements of 8 bytes, which is 0 bytes once it wraps.
+    sizes = [32_768, 32_768, 32_768, 65_536]
+    assert_raises(ArgumentError) { repeat[Numo::DFloat, sizes].argmax }
+    assert_raises(NoMemoryError) { repeat[Numo::RObject, sizes].argmax }
+
+    # 2**64 - 1 bits, which wraps when it is rounded up to whole words.
+    assert_raises(NoMemoryError) { repeat[Numo::Bit, [6_700_417, 65_537, 164_737, 255]].mean }
+
+    # 2**64 + 65_536 elements.
+    sizes = [65_536, 65_537, 193, 22_253_377]
+    assert_raises(RangeError) { repeat[Numo::DFloat, sizes] }
+    assert_raises(RangeError) { repeat[Numo::DFloat, sizes.map { 1 }][*sizes.map { |n| Numo::Int32.zeros(n) }] }
+    a = Numo::DFloat.zeros(1, 1, 1, 1, 1)
+    assert_equal(0, a[*sizes.map { |n| Numo::Int32.zeros(n) }, []].size)
+
+    # 2**32 elements each, and 2**64 together.
+    a = repeat[Numo::DFloat, [65_536, 65_536, 1, 1]]
+    b = repeat[Numo::DFloat, [1, 1, 65_536, 65_536]]
+    assert_raises(RangeError) { a.mulsum(b) }
+
+    # Without any row, no buffer is needed.
+    a = Numo::DFloat.new(0, 2**31, 2**31).transpose(0, 2, 1)
+    assert_equal([0, 2**31, 2**31], a.eye.shape)
+  end
+
   def test_inplace_with_an_operand_that_overlaps_the_result
     pairs = [
       [lambda(&:inplace), lambda(&:reverse)],
