@@ -1168,6 +1168,22 @@ class NArrayTest < NArrayTestBase
     end
   end
 
+  def test_an_index_array_without_data_is_refused
+    a = Numo::DFloat.new(2, 6).seq
+    [Numo::Int32, Numo::Int64].each do |dtype|
+      index = dtype.new(2)
+      assert_raises(RuntimeError, dtype.to_s) { a[index] }
+      assert_raises(RuntimeError, dtype.to_s) { a[true, index] }
+      assert_raises(RuntimeError, dtype.to_s) { a[index] = 9 }
+      assert_raises(RuntimeError, dtype.to_s) { a[true, index] = 9 }
+      assert_raises(RuntimeError, dtype.to_s) { a.slice(index) }
+      assert_raises(RuntimeError, dtype.to_s) { a.delete(index) }
+      assert_empty(a[dtype.new(0)].to_a, dtype.to_s)
+      assert_equal([0, 2], a[dtype[0, 2].freeze].to_a, dtype.to_s)
+    end
+    assert_equal((0...12).to_a, a.flatten.to_a)
+  end
+
   def test_nearly_eq # rubocop:disable Metrics/AbcSize
     a = Numo::SFloat[1.0, 1.0, 1.0, 1.0]
     b = Numo::SFloat[1.0 + 1e-7, 1.0 - 1e-7, 1.0 + 1e-6, 1.0 - 1e-6]
