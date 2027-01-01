@@ -78,8 +78,6 @@ int na_view_fits_base(VALUE);
 void na_lock(narray_data_t*);
 void na_unlock(narray_data_t*);
 int na_locked_p(VALUE);
-// The String an array shares its data with, or nil if it owns its data.
-VALUE na_data_source(VALUE);
 
 // used in reduce methods
 #define na_reduce_dimension nary_reduce_dimension

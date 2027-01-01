@@ -57,7 +57,6 @@ typedef struct NA_MD_LOOP {
   int* trans_map;
   size_t sub_narray_len;
   VALUE sub_narray; // keeps the row a store is reading from the GC while it holds it
-  VALUE sources;    // keeps the Strings the loop reads from the GC, or nil
   VALUE vargs;
   VALUE reduce;
   VALUE loop_opt;
@@ -401,7 +400,6 @@ static void ndloop_alloc(
   lp->user.opt_ptr = opt_ptr;
   lp->user.err_type = Qfalse;
   lp->sub_narray = Qnil;
-  lp->sources = Qnil;
   lp->loop_opt = Qnil;
   lp->writeback = -1;
   lp->init_aidx = -1;
@@ -506,19 +504,6 @@ static void ndloop_lock_arg(na_md_loop_t* lp, int j, VALUE vna) {
   na_lock(lp->xargs[j].lock);
 }
 
-// Data shared with a String is read from the String itself, and a write from
-// inside the loop copies the data off it and lets it go.
-static void ndloop_keep_source(na_md_loop_t* lp, VALUE vna) {
-  VALUE source = na_data_source(vna);
-
-  if (!NIL_P(source)) {
-    if (NIL_P(lp->sources)) {
-      lp->sources = rb_ary_new();
-    }
-    rb_ary_push(lp->sources, source);
-  }
-}
-
 static void ndloop_unlock_args(na_md_loop_t* lp) {
   int j;
 
@@ -603,7 +588,6 @@ static void ndloop_set_stepidx(na_md_loop_t* lp, int j, VALUE vna, int* dim_map,
   } else {
     rb_bug("invalid value for read-write flag");
   }
-  ndloop_keep_source(lp, vna);
   GetNArray(vna, na);
   // The function itself walks the last nd axes, and only the axes before them are
   // repeated when their size is 1. So the loops below go from the last axis.

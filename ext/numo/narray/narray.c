@@ -42,7 +42,6 @@ static ID id_count_false;
 static ID id_axis;
 static ID id_nan;
 static ID id_keepdims;
-static ID id_source;
 
 VALUE cPointer;
 
@@ -423,8 +422,6 @@ static VALUE na_initialize(VALUE self, VALUE args) {
     NA_DATA_PTR(na) = NULL;
     if (NA_DATA_OWNED(na)) {
       xfree(ptr);
-    } else {
-      rb_ivar_set(self, id_source, Qnil);
     }
   }
 
@@ -688,7 +685,6 @@ static void na_pointer_copy_on_write(VALUE self) {
   NA_DATA_PTR(na) = NULL;
   rb_funcall(self, id_allocate, 0);
   memcpy(NA_DATA_PTR(na), ptr, byte_size);
-  rb_ivar_set(self, id_source, Qnil);
 }
 
 // Adds b to *a, or returns 1 when the sum would not fit in ssize_t.
@@ -889,22 +885,6 @@ void na_unlock(narray_data_t* na) {
 
 int na_locked_p(VALUE self) {
   return RUBY_ATOMIC_FETCH_ADD(na_data_holder(self)->lock, 0) > 0;
-}
-
-VALUE na_data_source(VALUE self) {
-  narray_t* na;
-
-  GetNArray(self, na);
-  if (NA_TYPE(na) == NARRAY_VIEW_T) {
-    self = NA_VIEW_DATA(na);
-    GetNArray(self, na);
-  }
-  // A frozen array is never written, so its data is never copied off the String.
-  if (NA_TYPE(na) != NARRAY_DATA_T || OBJ_FROZEN(self) || NA_DATA_PTR(na) == NULL ||
-      NA_DATA_OWNED(na)) {
-    return Qnil;
-  }
-  return rb_ivar_get(self, id_source);
 }
 
 /* method: size() -- returns the total number of typeents */
@@ -1719,7 +1699,6 @@ static VALUE nary_marshal_load(VALUE self, VALUE a) {
     memcpy(ptr, RARRAY_PTR(v), NA_SIZE(na) * sizeof(VALUE));
   } else {
     Check_Type(v, T_STRING);
-    rb_str_freeze(v);
     nary_store_binary(1, &v, self);
     if (TEST_BYTE_SWAPPED(self)) {
       rb_funcall(na_inplace(self), id_to_host, 0);
@@ -2234,7 +2213,6 @@ void Init_narray(void) {
   id_axis = rb_intern("axis");
   id_nan = rb_intern("nan");
   id_keepdims = rb_intern("keepdims");
-  id_source = rb_intern("source");
 
   sym_reduce = ID2SYM(rb_intern("reduce"));
   sym_option = ID2SYM(rb_intern("option"));
