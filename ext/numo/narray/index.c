@@ -492,7 +492,7 @@ static void na_index_aref_nadata(
   int keep_dim
 ) {
   int i, j;
-  ssize_t size, k, total = 1;
+  ssize_t size, k;
   ssize_t stride1;
   ssize_t* strides_na1;
   size_t* index;
@@ -545,10 +545,8 @@ static void na_index_aref_nadata(
       SDX_SET_STRIDE(na2->stridx[j], stride1 * step);
     }
     j++;
-    total *= size;
   }
   na_index_set_newaxis_strides(na2, newaxis, n_newaxes, j);
-  na2->base.size = total;
 }
 
 static void na_index_aref_naview(
@@ -556,7 +554,6 @@ static void na_index_aref_naview(
   int keep_dim
 ) {
   int i, j;
-  ssize_t total = 1;
   int* newaxis;
   int n_newaxes = 0;
 
@@ -647,10 +644,8 @@ static void na_index_aref_naview(
     }
 
     j++;
-    total *= size;
   }
   na_index_set_newaxis_strides(na2, newaxis, n_newaxes, j);
-  na2->base.size = total;
 }
 
 static int na_ndim_new_narray(int ndim, const na_index_arg_t* q) {
@@ -728,6 +723,8 @@ static VALUE na_aref_md_protected(VALUE data_value) {
     na_index_aref_naview((narray_view_t*)na1, na2, q, elmsz, ndim, keep_dim);
     break;
   }
+  // Lists that repeat elements can ask for more of them than size_t counts.
+  na2->base.size = na_shape_size(ndim_new, na2->base.shape);
   if (store) {
     na_get_pointer_for_write(store); // allocate memory
     na_store(na_flatten_dim(store, 0), view);

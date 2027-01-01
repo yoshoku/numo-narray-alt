@@ -926,7 +926,6 @@ static void ndloop_init_args(ndfunc_t* nf, na_md_loop_t* lp, VALUE args) {
   int* dim_map;
   int max_nd = lp->ndim + lp->user.ndim;
   int flag;
-  size_t s;
 
   /*
   na->shape[i] == lp->n[ dim_map[i] ]
@@ -975,11 +974,8 @@ static void ndloop_init_args(ndfunc_t* nf, na_md_loop_t* lp, VALUE args) {
       }
     }
   }
-  // check whether # of element is zero
-  for (s = 1, i = 0; i <= max_nd; i++) {
-    s *= lp->n[i];
-  }
-  if (s == 0) {
+  // Two arrays that fit in memory can broadcast to more elements than size_t counts.
+  if (na_shape_size(max_nd + 1, lp->n) == 0) {
     for (i = 0; i <= max_nd; i++) {
       lp->n[i] = 0;
     }
@@ -1330,8 +1326,8 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
   int i, j;
   int nd, ndim;
   bool zero_step, no_rows = ndloop_has_empty_axis(lp->n, lp->ndim);
-  ssize_t n, sz, elmsz, stride, n_total; //, last_step;
-  size_t count;
+  ssize_t n, sz, elmsz, stride; //, last_step;
+  size_t n_total, count;
   size_t* buf_shape;
   na_loop_iter_t *buf_iter = NULL, *src_iter;
 
@@ -1358,7 +1354,7 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       } else {
         n = lp->user.n[i];
       }
-      stride = sz * n;
+      stride = (size_t)sz * n;
       if (src_iter[i].idx) {
         f |= 2; // INDEX LOOP
         zero_step = 0;
