@@ -2594,20 +2594,27 @@ class NArrayTest < NArrayTestBase
     assert_raises(NoMemoryError) { view.argmax }
   end
 
-  def test_a_loop_refuses_a_buffer_it_cannot_allocate
+  def test_a_loop_raises_when_malloc_fails_for_its_buffer
+    # RUBY_DEBUG makes Ruby abort there instead of raising.
+    skip('Ruby aborts when malloc fails') if RbConfig::CONFIG['cppflags'].to_s.include?('RUBY_DEBUG')
+
     repeat = ->(dtype, sizes) { dtype.new(1, 1, 1, 1).fill(0)[*sizes.map { |n| Numo::Int32.zeros(n) }] }
     sizes = [4096] * 4
     [Numo::DFloat, Numo::Int8, Numo::RObject].each do |dtype|
       assert_raises(NoMemoryError, dtype.to_s) { repeat[dtype, sizes].argmax }
     end
 
+    # 2**64 - 1 bits, which wraps when it is rounded up to whole words.
+    assert_raises(NoMemoryError) { repeat[Numo::Bit, [6_700_417, 65_537, 164_737, 255]].mean }
+  end
+
+  def test_a_loop_refuses_more_elements_than_it_can_count
+    repeat = ->(dtype, sizes) { dtype.new(1, 1, 1, 1).fill(0)[*sizes.map { |n| Numo::Int32.zeros(n) }] }
+
     # 2**61 elements of 8 bytes, which is 0 bytes once it wraps.
     sizes = [32_768, 32_768, 32_768, 65_536]
     assert_raises(ArgumentError) { repeat[Numo::DFloat, sizes].argmax }
     assert_raises(NoMemoryError) { repeat[Numo::RObject, sizes].argmax }
-
-    # 2**64 - 1 bits, which wraps when it is rounded up to whole words.
-    assert_raises(NoMemoryError) { repeat[Numo::Bit, [6_700_417, 65_537, 164_737, 255]].mean }
 
     # 2**64 + 65_536 elements.
     sizes = [65_536, 65_537, 193, 22_253_377]
