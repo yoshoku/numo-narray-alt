@@ -2913,7 +2913,104 @@ class NArrayTest < NArrayTestBase
     assert_raises(ArgumentError) { Numo::DComplex.new(2**60).store_binary(('A' * 4096).freeze) }
   end
 
-  def test_free_keeps_a_buffer_it_does_not_own
+  def test_compaction_leaves_the_data_of_an_array_alone
+    skip('GC.compact is not available') unless GC.respond_to?(:compact)
+
+    gaps = []
+    rows = Array.new(2000) { |i| [i, -i] }
+    arrays = rows.map do |row|
+      gaps << ('x' * 40)
+      bytes = row.pack('d*')
+      # Made longer than its slot first, and only compaction moves it back in.
+      outside = String.new(capacity: 2000) << bytes
+      stored = Numo::DFloat.new(2)
+      stored.store_binary(bytes.dup.freeze)
+      {
+        'Marshal.load' => Marshal.load(Marshal.dump(Numo::DFloat[*row])),
+        'from_binary' => Numo::DFloat.from_binary(bytes.freeze),
+        'from_binary of a String outside its slot' => Numo::DFloat.from_binary(outside.freeze),
+        'store_binary' => stored
+      }
+    end
+    gaps.clear
+    GC.start
+    GC.compact
+    Array.new(20_000) { 'z' * 40 }
+    arrays.first.each_key do |from|
+      assert_equal(rows, arrays.map { |a| a[from].to_a }, from)
+    end
+  end
+
+  def test_an_array_keeps_its_data_when_ruby_replaces_the_bytes_of_its_string
+    # A part of a long String uses the bytes of the whole one until it is
+    # deduplicated or made shareable.
+    whole = "\1" * 200_000
+    arrays = {
+      deduplicate: :-@.to_proc,
+      make_shareable: Ractor.method(:make_shareable)
+    }.transform_values do |replace|
+      string = whole.byteslice(100_000, 100_000).freeze
+      a = Numo::UInt8.from_binary(string)
+      b = Numo::UInt8.new(100_000)
+      b.store_binary(string)
+      replace.call(string)
+      [a, b]
+    end
+    whole.clear
+    GC.start
+    Array.new(300) { "\2" * 200_000 }
+    ones = [1] * 100_000
+    arrays.each do |replace, (a, b)|
+      assert_equal(ones, a.to_a, replace.to_s)
+      assert_equal(ones, b.to_a, replace.to_s)
+    end
+  end
+
+  def test_storing_binary_data_checks_the_array_and_the_string_again_after_allocate
+    bytes = "\1" * 24
+    resizing = [1, 5].map do |size|
+      Class.new(Numo::DFloat) do
+        define_method(:allocate) do
+          send(:initialize, [size])
+          super()
+        end
+      end
+    end
+    without_data = Class.new(Numo::DFloat) { def allocate; end }
+    [*resizing, without_data].each do |klass|
+      [bytes, bytes.dup.freeze].each do |string|
+        assert_raises(RuntimeError) { klass.new(3).store_binary(string) }
+        assert_raises(RuntimeError) { klass.from_binary(string) }
+      end
+      assert_raises(RuntimeError) { klass.allocate.marshal_load([1, [3], 0, bytes.dup]) }
+    end
+
+    string = nil
+    cutting = Class.new(Numo::DFloat) do
+      define_method(:allocate) do
+        string.slice!(0, 8)
+        super()
+      end
+    end
+    string = bytes.dup
+    assert_raises(RuntimeError) { cutting.new(3).store_binary(string) }
+    string = bytes + bytes
+    assert_raises(RuntimeError) { cutting.new(3).store_binary(string, 24) }
+    string = bytes.dup
+    assert_raises(RuntimeError) { cutting.from_binary(string) }
+    string = bytes.dup
+    assert_raises(RuntimeError) { cutting.allocate.marshal_load([1, [3], 0, string]) }
+  end
+
+  def test_binary_data_of_an_empty_array
+    [Numo::DFloat, Numo::Bit].each do |dtype|
+      assert_equal(0, dtype.from_binary('', 0).size, dtype.to_s)
+      assert_equal(0, dtype.new(0).store_binary(''), dtype.to_s)
+      assert_equal([2, 0], Marshal.load(Marshal.dump(dtype.new(2, 0))).shape, dtype.to_s)
+    end
+  end
+
+  def test_free_leaves_the_string_an_array_was_made_from
     script = <<~RUBY
       require "numo/narray"
       data = [1.0, 2.0, 3.0, 4.0].pack("d*") * 512
@@ -3599,41 +3696,14 @@ class NArrayTest < NArrayTestBase
     assert_raises(RuntimeError) { a.to_a }
   end
 
-  def test_a_loop_keeps_the_string_an_array_shares_when_a_write_copies_it
-    script = <<~RUBY
-      require "numo/narray"
-      def make(source)
-        string = [1.0, 2.0].pack("d*").freeze
-        source[:string] = string
-        Numo::DFloat.from_binary(string)
-      end
-      source = ObjectSpace::WeakMap.new
-      a = make(source)
-      alive = []
-      a.each_with_index do |_, i|
-        next unless i.zero?
-        a[0] = 9
-        GC.start
-        alive << source.key?(:string)
-      end
-      print [alive, a.to_a].inspect
-    RUBY
-    assert_equal('[[true], [9.0, 2.0]]', run_ruby_in_child(script))
-  end
-
-  def test_writes_and_a_larger_shape_let_go_of_the_string_an_array_shared
-    values = [1.0, 2.0]
-    %i[fill inplace_add grow].each do |write|
-      string = values.pack('d*')
-      string.instance_variable_set(:@unshareable, Thread.current)
-      a = Numo::DFloat.from_binary(string.freeze)
-      case write
-      when :fill then a.fill(0)
-      when :inplace_add then a.inplace + 1
-      when :grow then a.send(:initialize, [4096])
-      end
-      assert_predicate(Ractor.make_shareable(a), :frozen?, write.to_s)
-    end
+  def test_an_array_does_not_keep_the_string_it_was_made_from
+    string = [1.0, 2.0].pack('d*')
+    string.instance_variable_set(:@unshareable, Thread.current)
+    a = Numo::DFloat.from_binary(string.freeze)
+    b = Numo::DFloat.new(2)
+    b.store_binary(string)
+    assert_predicate(Ractor.make_shareable(a), :frozen?)
+    assert_predicate(Ractor.make_shareable(b), :frozen?)
   end
 
   # The GC finds objects through stale stack slots, which the rest of a test run
@@ -3770,31 +3840,6 @@ class NArrayTest < NArrayTestBase
       a = dtype[1, 2, 3]
       assert_raises(ZeroDivisionError) { a / dtype[0, 1, 1] }
       assert_raises(ZeroDivisionError) { a % dtype[1, 0, 1] }
-    end
-  end
-
-  def test_zero_division_error_on_unaligned_arrays
-    ops = %i[/ %]
-    [*INTEGER_TYPES, *UNSIGNED_INTEGER_TYPES].each do |dtype|
-      # An array shares a frozen String, so an offset of 1 leaves its data unaligned,
-      # except for the 8 bit types.
-      unaligned = lambda do |*values|
-        a = dtype.new(values.size)
-        a.store_binary("\0#{dtype[*values].to_binary}".freeze, 1)
-        a
-      end
-      ops.each do |op|
-        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, 0) }
-        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, dtype[1, 0, 2]) }
-        assert_raises(ZeroDivisionError) { dtype[1, 6, 7].public_send(op, unaligned[1, 0, 2]) }
-        assert_equal(0, unaligned[1, 6, 7][1...1].public_send(op, 0).size)
-      end
-      assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].divmod(0) }
-      assert_equal([[0, 3, 3], [1, 0, 1]], unaligned[1, 6, 7].divmod(2).map(&:to_a))
-      assert_equal([0, 3, 3], (unaligned[1, 6, 7] / 2).to_a)
-      assert_equal([1, 0, 1], (unaligned[1, 6, 7] % 2).to_a)
-      assert_equal([1, 3, 2], (dtype[1, 6, 7] / unaligned[1, 2, 3]).to_a)
-      assert_equal([0, 0, 1], (dtype[1, 6, 7] % unaligned[1, 2, 3]).to_a)
     end
   end
 

@@ -42,7 +42,6 @@ static ID id_count_false;
 static ID id_axis;
 static ID id_nan;
 static ID id_keepdims;
-static ID id_source;
 
 VALUE cPointer;
 
@@ -423,8 +422,6 @@ static VALUE na_initialize(VALUE self, VALUE args) {
     NA_DATA_PTR(na) = NULL;
     if (NA_DATA_OWNED(na)) {
       xfree(ptr);
-    } else {
-      rb_ivar_set(self, id_source, Qnil);
     }
   }
 
@@ -658,50 +655,6 @@ static VALUE na_s_eye(int argc, VALUE* argv, VALUE klass) {
 #define READ 1
 #define WRITE 2
 
-static void na_set_pointer(VALUE self, char* ptr, size_t byte_size) {
-  VALUE obj;
-  narray_t* na;
-
-  if (OBJ_FROZEN(self)) {
-    rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
-  }
-
-  GetNArray(self, na);
-
-  switch (NA_TYPE(na)) {
-  case NARRAY_DATA_T:
-    if (NA_SIZE(na) > 0) {
-      if (NA_DATA_PTR(na) != NULL && NA_DATA_OWNED(na)) {
-        xfree(NA_DATA_PTR(na));
-      }
-      NA_DATA_PTR(na) = ptr;
-      NA_DATA_OWNED(na) = FALSE;
-    }
-    return;
-  case NARRAY_VIEW_T:
-    obj = NA_VIEW_DATA(na);
-    if (OBJ_FROZEN(obj)) {
-      rb_raise(rb_eRuntimeError, "cannot write to frozen NArray.");
-    }
-    GetNArray(obj, na);
-    switch (NA_TYPE(na)) {
-    case NARRAY_DATA_T:
-      if (NA_SIZE(na) > 0) {
-        if (NA_DATA_PTR(na) != NULL && NA_DATA_OWNED(na)) {
-          xfree(NA_DATA_PTR(na));
-        }
-        NA_DATA_PTR(na) = ptr;
-        NA_DATA_OWNED(na) = FALSE;
-      }
-      return;
-    default:
-      rb_raise(rb_eRuntimeError, "invalid NA_TYPE of view: %d", NA_TYPE(na));
-    }
-  default:
-    rb_raise(rb_eRuntimeError, "invalid NA_TYPE: %d", NA_TYPE(na));
-  }
-}
-
 static void na_pointer_copy_on_write(VALUE self) {
   narray_t* na;
   void* ptr;
@@ -732,7 +685,6 @@ static void na_pointer_copy_on_write(VALUE self) {
   NA_DATA_PTR(na) = NULL;
   rb_funcall(self, id_allocate, 0);
   memcpy(NA_DATA_PTR(na), ptr, byte_size);
-  rb_ivar_set(self, id_source, Qnil);
 }
 
 // Adds b to *a, or returns 1 when the sum would not fit in ssize_t.
@@ -933,22 +885,6 @@ void na_unlock(narray_data_t* na) {
 
 int na_locked_p(VALUE self) {
   return RUBY_ATOMIC_FETCH_ADD(na_data_holder(self)->lock, 0) > 0;
-}
-
-VALUE na_data_source(VALUE self) {
-  narray_t* na;
-
-  GetNArray(self, na);
-  if (NA_TYPE(na) == NARRAY_VIEW_T) {
-    self = NA_VIEW_DATA(na);
-    GetNArray(self, na);
-  }
-  // A frozen array is never written, so its data is never copied off the String.
-  if (NA_TYPE(na) != NARRAY_DATA_T || OBJ_FROZEN(self) || NA_DATA_PTR(na) == NULL ||
-      NA_DATA_OWNED(na)) {
-    return Qnil;
-  }
-  return rb_ivar_get(self, id_source);
 }
 
 /* method: size() -- returns the total number of typeents */
@@ -1472,6 +1408,20 @@ static VALUE nary_s_byte_size(VALUE type) {
   return rb_const_get(type, id_element_byte_size);
 }
 
+// Ruby moves or frees the bytes of a String during its life, even of a frozen one,
+// so they are always copied. Taking the pointer can run allocate, which a subclass
+// can define, and it can leave no data or change what was measured before.
+static char* na_get_pointer_to_copy(VALUE self, size_t size, VALUE str, size_t str_end) {
+  narray_t* na;
+  char* ptr = na_get_pointer_for_write(self);
+
+  GetNArray(self, na);
+  if ((ptr == NULL && size > 0) || NA_SIZE(na) != size || (size_t)RSTRING_LEN(str) < str_end) {
+    rb_raise(rb_eRuntimeError, "NArray or string changed while storing binary data");
+  }
+  return ptr;
+}
+
 /*
   Returns a new 1-D array initialized from binary raw data in a string.
   @overload from_binary(string,[shape])
@@ -1485,6 +1435,7 @@ static VALUE nary_s_from_binary(int argc, VALUE* argv, VALUE type) {
   int i, nd, narg;
   VALUE vstr, vshape, vna;
   VALUE velmsz;
+  char* ptr;
 
   if (RTEST(rb_class_inherited_p(type, numo_cRObject))) {
     rb_raise(rb_eTypeError, "cannot restore %s from binary data", rb_class2name(type));
@@ -1543,11 +1494,8 @@ static VALUE nary_s_from_binary(int argc, VALUE* argv, VALUE type) {
   }
 
   vna = nary_new(type, nd, shape);
-  if (OBJ_FROZEN(vstr)) {
-    na_set_pointer(vna, RSTRING_PTR(vstr), byte_size);
-    rb_ivar_set(vna, id_source, vstr);
-  } else {
-    void* ptr = na_get_pointer_for_write(vna);
+  ptr = na_get_pointer_to_copy(vna, len, vstr, byte_size);
+  if (byte_size > 0) {
     memcpy(ptr, RSTRING_PTR(vstr), byte_size);
   }
 
@@ -1567,6 +1515,7 @@ static VALUE nary_store_binary(int argc, VALUE* argv, VALUE self) {
   VALUE vstr, voffset;
   VALUE velmsz;
   narray_t* na;
+  char* ptr;
 
   if (RTEST(rb_obj_is_kind_of(self, numo_cRObject))) {
     rb_raise(rb_eTypeError, "cannot store binary data to %s", rb_obj_classname(self));
@@ -1622,13 +1571,8 @@ static VALUE nary_store_binary(int argc, VALUE* argv, VALUE self) {
     }
   }
 
-  // Taking the String in place of the data lets the data go, so a loop holding it
-  // gets a copy instead.
-  if (OBJ_FROZEN(vstr) && na->type != NARRAY_VIEW_T && !na_locked_p(self)) {
-    na_set_pointer(self, RSTRING_PTR(vstr) + offset, byte_size);
-    rb_ivar_set(self, id_source, vstr);
-  } else {
-    char* ptr = na_get_pointer_for_write(self);
+  ptr = na_get_pointer_to_copy(self, size, vstr, offset + byte_size);
+  if (byte_size > 0) {
     memcpy(ptr + view_offset, RSTRING_PTR(vstr) + offset, byte_size);
   }
 
@@ -1755,7 +1699,6 @@ static VALUE nary_marshal_load(VALUE self, VALUE a) {
     memcpy(ptr, RARRAY_PTR(v), NA_SIZE(na) * sizeof(VALUE));
   } else {
     Check_Type(v, T_STRING);
-    rb_str_freeze(v);
     nary_store_binary(1, &v, self);
     if (TEST_BYTE_SWAPPED(self)) {
       rb_funcall(na_inplace(self), id_to_host, 0);
@@ -2270,7 +2213,6 @@ void Init_narray(void) {
   id_axis = rb_intern("axis");
   id_nan = rb_intern("nan");
   id_keepdims = rb_intern("keepdims");
-  id_source = rb_intern("source");
 
   sym_reduce = ID2SYM(rb_intern("reduce"));
   sym_option = ID2SYM(rb_intern("option"));
