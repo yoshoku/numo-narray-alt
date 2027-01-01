@@ -147,12 +147,12 @@ static void na_parse_narray_index(VALUE a, int orig_dim, ssize_t size, na_index_
     n = NA_SIZE(na);
     q->idx = ALLOC_N(size_t, n);
     if (cls == numo_cInt32 && na->type == NARRAY_DATA_T) {
-      int32_t* p = (int32_t*)NA_DATA_PTR(na);
+      int32_t* p = (int32_t*)na_get_pointer_for_read(a);
       for (k = 0; k < n; k++) {
         q->idx[k] = na_range_check(p[k], size, orig_dim);
       }
     } else if (cls == numo_cInt64 && na->type == NARRAY_DATA_T) {
-      int64_t* p = (int64_t*)NA_DATA_PTR(na);
+      int64_t* p = (int64_t*)na_get_pointer_for_read(a);
       for (k = 0; k < n; k++) {
         q->idx[k] = na_range_check(p[k], size, orig_dim);
       }
