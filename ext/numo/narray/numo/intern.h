@@ -27,6 +27,7 @@ void na_alloc_shape(narray_t* na, int ndim);
 void na_array_to_internal_shape(VALUE self, VALUE ary, size_t* shape);
 void na_index_arg_to_internal_order(int argc, VALUE* argv, VALUE self);
 void na_setup_shape(narray_t* na, int ndim, size_t* shape);
+size_t na_shape_size(int ndim, const size_t* shape);
 
 #define na_get_elmsz nary_element_stride
 // #define na_element_stride nary_element_stride

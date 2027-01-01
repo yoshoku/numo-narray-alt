@@ -328,6 +328,24 @@ void na_setup_shape(narray_t* na, int ndim, size_t* shape) {
   na->size = (ndim == 0) ? 1 : size;
 }
 
+size_t na_shape_size(int ndim, const size_t* shape) {
+  size_t size = 1;
+  int i;
+
+  for (i = 0; i < ndim; i++) {
+    if (shape[i] == 0) {
+      return 0;
+    }
+  }
+  for (i = 0; i < ndim; i++) {
+    if (size > SIZE_MAX / shape[i]) {
+      rb_raise(rb_eRangeError, "total number of elements is too large");
+    }
+    size *= shape[i];
+  }
+  return size;
+}
+
 static void na_setup(VALUE self, int ndim, size_t* shape) {
   narray_t* na;
   size_t was;

@@ -926,7 +926,6 @@ static void ndloop_init_args(ndfunc_t* nf, na_md_loop_t* lp, VALUE args) {
   int* dim_map;
   int max_nd = lp->ndim + lp->user.ndim;
   int flag;
-  size_t s;
 
   /*
   na->shape[i] == lp->n[ dim_map[i] ]
@@ -975,11 +974,8 @@ static void ndloop_init_args(ndfunc_t* nf, na_md_loop_t* lp, VALUE args) {
       }
     }
   }
-  // check whether # of element is zero
-  for (s = 1, i = 0; i <= max_nd; i++) {
-    s *= lp->n[i];
-  }
-  if (s == 0) {
+  // Two arrays that fit in memory can broadcast to more elements than size_t counts.
+  if (na_shape_size(max_nd + 1, lp->n) == 0) {
     for (i = 0; i <= max_nd; i++) {
       lp->n[i] = 0;
     }
@@ -1313,12 +1309,25 @@ static char* ndloop_alloc_robject_buffer(na_md_loop_t* lp, size_t n) {
   return (char*)buf->values;
 }
 
+// The copy loops below and loop_narray run their body once before they check
+// any count, so they must not start on an empty axis.
+static int ndloop_has_empty_axis(const size_t* n, int ndim) {
+  int i;
+  for (i = 0; i < ndim; i++) {
+    if (n[i] == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
   unsigned int f;
   int i, j;
   int nd, ndim;
-  bool zero_step;
-  ssize_t n, sz, elmsz, stride, n_total; //, last_step;
+  bool zero_step, no_rows = ndloop_has_empty_axis(lp->n, lp->ndim);
+  ssize_t n, sz, elmsz, stride; //, last_step;
+  size_t n_total, count;
   size_t* buf_shape;
   na_loop_iter_t *buf_iter = NULL, *src_iter;
 
@@ -1345,7 +1354,7 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       } else {
         n = lp->user.n[i];
       }
-      stride = sz * n;
+      stride = (size_t)sz * n;
       if (src_iter[i].idx) {
         f |= 2; // INDEX LOOP
         zero_step = 0;
@@ -1366,7 +1375,7 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       sz = stride;
     }
 
-    if (zero_step) {
+    if (zero_step || no_rows) {
       // no buffer needed
       continue;
     }
@@ -1380,19 +1389,19 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       buf_iter[nd].pos = 0;
       buf_iter[nd].step = 0;
       buf_iter[nd].idx = NULL;
-      sz = LARG(lp, j).elmsz;
-      // last_step = sz;
+      count = 1;
       for (i = nd; i > 0;) {
         i--;
         buf_iter[i].pos = 0;
-        buf_iter[i].step = sz;
+        buf_iter[i].step = count * LARG(lp, j).elmsz;
         buf_iter[i].idx = NULL;
         // n = lp->user.n[i];
         n = LARG(lp, j).shape[i];
         buf_shape[i] = n;
-        sz *= n;
+        count *= n;
       }
-      LBUFCP(lp, j) = ALLOC(na_buffer_copy_t);
+      // Zeroed, since ndloop_release frees buf_ptr even if allocating it raises.
+      LBUFCP(lp, j) = ZALLOC(na_buffer_copy_t);
       LBUFCP(lp, j)->ndim = ndim;
       LBUFCP(lp, j)->elmsz = elmsz;
       LBUFCP(lp, j)->n = buf_shape;
@@ -1404,11 +1413,11 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
       LBUFCP(lp, j)->is_bit = RTEST(rb_obj_is_kind_of(LARG(lp, j).value, numo_cBit));
       LBUFCP(lp, j)->is_robject = RTEST(rb_obj_is_kind_of(LARG(lp, j).value, numo_cRObject));
       if (LBUFCP(lp, j)->is_bit) {
-        LBUFCP(lp, j)->buf_ptr = (char*)ALLOC_N(BIT_DIGIT, (sz + NB - 1) / NB);
+        LBUFCP(lp, j)->buf_ptr = (char*)ALLOC_N(BIT_DIGIT, count / NB + (count % NB != 0));
       } else if (LBUFCP(lp, j)->is_robject) {
-        LBUFCP(lp, j)->buf_ptr = ndloop_alloc_robject_buffer(lp, sz / sizeof(VALUE));
+        LBUFCP(lp, j)->buf_ptr = ndloop_alloc_robject_buffer(lp, count);
       } else {
-        LBUFCP(lp, j)->buf_ptr = xmalloc(sz);
+        LBUFCP(lp, j)->buf_ptr = xmalloc2(count, LARG(lp, j).elmsz);
       }
       LARG(lp, j).ptr = LBUFCP(lp, j)->buf_ptr;
     }
@@ -1445,18 +1454,6 @@ static void ndfunc_set_bufcp(na_md_loop_t* lp, unsigned int loop_spec) {
     lp->user.n[0] = n_total;
     lp->user.ndim = 1;
   }
-}
-
-// The copy loops below and loop_narray run their body once before they check
-// any count, so they must not start on an empty axis.
-static int ndloop_has_empty_axis(const size_t* n, int ndim) {
-  int i;
-  for (i = 0; i < ndim; i++) {
-    if (n[i] == 0) {
-      return 1;
-    }
-  }
-  return 0;
 }
 
 // A contiguous empty last axis is folded into elmsz, which is then 0.
