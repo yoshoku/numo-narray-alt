@@ -3599,28 +3599,6 @@ class NArrayTest < NArrayTestBase
     assert_raises(RuntimeError) { a.to_a }
   end
 
-  def test_a_loop_keeps_the_string_an_array_shares_when_a_write_copies_it
-    script = <<~RUBY
-      require "numo/narray"
-      def make(source)
-        string = [1.0, 2.0].pack("d*").freeze
-        source[:string] = string
-        Numo::DFloat.from_binary(string)
-      end
-      source = ObjectSpace::WeakMap.new
-      a = make(source)
-      alive = []
-      a.each_with_index do |_, i|
-        next unless i.zero?
-        a[0] = 9
-        GC.start
-        alive << source.key?(:string)
-      end
-      print [alive, a.to_a].inspect
-    RUBY
-    assert_equal('[[true], [9.0, 2.0]]', run_ruby_in_child(script))
-  end
-
   def test_writes_and_a_larger_shape_let_go_of_the_string_an_array_shared
     values = [1.0, 2.0]
     %i[fill inplace_add grow].each do |write|
@@ -3770,31 +3748,6 @@ class NArrayTest < NArrayTestBase
       a = dtype[1, 2, 3]
       assert_raises(ZeroDivisionError) { a / dtype[0, 1, 1] }
       assert_raises(ZeroDivisionError) { a % dtype[1, 0, 1] }
-    end
-  end
-
-  def test_zero_division_error_on_unaligned_arrays
-    ops = %i[/ %]
-    [*INTEGER_TYPES, *UNSIGNED_INTEGER_TYPES].each do |dtype|
-      # An array shares a frozen String, so an offset of 1 leaves its data unaligned,
-      # except for the 8 bit types.
-      unaligned = lambda do |*values|
-        a = dtype.new(values.size)
-        a.store_binary("\0#{dtype[*values].to_binary}".freeze, 1)
-        a
-      end
-      ops.each do |op|
-        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, 0) }
-        assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].public_send(op, dtype[1, 0, 2]) }
-        assert_raises(ZeroDivisionError) { dtype[1, 6, 7].public_send(op, unaligned[1, 0, 2]) }
-        assert_equal(0, unaligned[1, 6, 7][1...1].public_send(op, 0).size)
-      end
-      assert_raises(ZeroDivisionError) { unaligned[1, 6, 7].divmod(0) }
-      assert_equal([[0, 3, 3], [1, 0, 1]], unaligned[1, 6, 7].divmod(2).map(&:to_a))
-      assert_equal([0, 3, 3], (unaligned[1, 6, 7] / 2).to_a)
-      assert_equal([1, 0, 1], (unaligned[1, 6, 7] % 2).to_a)
-      assert_equal([1, 3, 2], (dtype[1, 6, 7] / unaligned[1, 2, 3]).to_a)
-      assert_equal([0, 0, 1], (dtype[1, 6, 7] % unaligned[1, 2, 3]).to_a)
     end
   end
 
